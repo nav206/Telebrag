@@ -9,10 +9,12 @@ from telebrag.db import Database
 from telebrag.handlers import (
     help_command,
     month_command,
+    on_error,
     on_text_message,
     today_command,
     week_command,
 )
+from telebrag.standings import resolve_zone
 
 
 def main() -> None:
@@ -24,6 +26,8 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     config = load_config()
+    # Fail fast on Windows if tzdata is missing (ZoneInfo needs it for IANA names).
+    resolve_zone(config.tz_name)
     db = Database(config.db_path)
 
     app = Application.builder().token(config.bot_token).build()
@@ -38,6 +42,7 @@ def main() -> None:
     app.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, on_text_message)
     )
+    app.add_error_handler(on_error)
 
     logging.getLogger(__name__).info(
         "Starting Telebrag (tz=%s, db=%s, confirm=%s)",

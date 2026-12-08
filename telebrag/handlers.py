@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from functools import wraps
+from typing import Awaitable, Callable
 
 from telegram import Update
 from telegram.constants import ChatType, ReactionEmoji
@@ -17,6 +19,8 @@ from telebrag.standings import (
 )
 
 logger = logging.getLogger(__name__)
+
+Handler = Callable[[Update, ContextTypes.DEFAULT_TYPE], Awaitable[None]]
 
 
 def _db(context: ContextTypes.DEFAULT_TYPE) -> Database:
@@ -36,11 +40,33 @@ def _require_group(update: Update) -> bool:
     return chat is not None and chat.type in {ChatType.GROUP, ChatType.SUPERGROUP}
 
 
+def _with_error_reply(handler: Handler) -> Handler:
+    """Log handler failures and send a short reply instead of staying silent."""
+
+    @wraps(handler)
+    async def wrapper(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        try:
+            await handler(update, context)
+        except Exception:
+            logger.exception("Handler %s failed", handler.__name__)
+            if update.effective_message:
+                try:
+                    await update.effective_message.reply_text(
+                        "Something went wrong handling that command. Check the bot logs."
+                    )
+                except Exception:
+                    logger.exception("Failed to send error reply")
+
+    return wrapper
+
+
+@_with_error_reply
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.message:
         await update.message.reply_text(HELP_TEXT)
 
 
+@_with_error_reply
 async def today_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.message or not _require_group(update):
         if update.message:
@@ -51,6 +77,7 @@ async def today_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await update.message.reply_text(text)
 
 
+@_with_error_reply
 async def week_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.message or not _require_group(update):
         if update.message:
@@ -61,6 +88,7 @@ async def week_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text(text)
 
 
+@_with_error_reply
 async def month_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.message or not _require_group(update):
         if update.message:
@@ -91,7 +119,7 @@ async def _confirm(update: Update, context: ContextTypes.DEFAULT_TYPE, note: str
             )
             return
         except Exception:
-            logger.debug("Reaction failed; falling back to reply", exc_info=True)
+            logger.exception("Reaction failed; falling back to reply")
     await message.reply_text(note)
 
 
@@ -145,3 +173,15 @@ async def on_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await message.reply_text(
             f"Already recorded your {parsed.game} score for {parsed.puzzle_date}."
         )
+
+
+async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    logger.error("Unhandled exception while processing update", exc_info=context.error)
+    message = getattr(update, "effective_message", None) if update else None
+    if message is not None:
+        try:
+            await message.reply_text(
+                "Something went wrong. Check the bot logs."
+            )
+        except Exception:
+            logger.exception("Failed to send global error reply")

@@ -26,6 +26,17 @@ def test_sample_message():
     assert result.details["rounds"] == [81, 92, 61, 57, 79]
 
 
+def test_live_group_message_variant_emojis():
+    text = """www.maptap.gg December 8
+93🏆 95🏅 67🫢 84💫 29❄️
+Final score: 661"""
+    result = parser.parse(text, _dt(2026, 12, 8, 18))
+    assert result is not None
+    assert result.puzzle_date.isoformat() == "2026-12-08"
+    assert result.final_score == 661
+    assert result.details["rounds"] == [93, 95, 67, 84, 29]
+
+
 def test_text_before_and_after():
     text = (
         "nailed it today!!\n\n"

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from telebrag.db import Database, StandingRow
 from telebrag.games.rules import rules_for
@@ -9,8 +9,19 @@ from telebrag.games.rules import rules_for
 _MEDALS = ("🥇", "🥈", "🥉")
 
 
+def resolve_zone(tz_name: str) -> ZoneInfo:
+    """Load an IANA zone. On Windows this needs the tzdata package."""
+    try:
+        return ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError as exc:
+        raise ZoneInfoNotFoundError(
+            f"No time zone found with key {tz_name!r}. "
+            "Install the tzdata package (required on Windows): pip install tzdata"
+        ) from exc
+
+
 def today_in_tz(tz_name: str, now: datetime | None = None) -> date:
-    tz = ZoneInfo(tz_name)
+    tz = resolve_zone(tz_name)
     current = now.astimezone(tz) if now else datetime.now(tz)
     return current.date()
 

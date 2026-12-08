@@ -10,6 +10,7 @@ Telebrag is here to make the fun competitive and the competitive more fun! The i
 
 - Python 3.11+
 - A Telegram bot token from [@BotFather](https://t.me/BotFather)
+- On Windows, the `tzdata` package (listed in `requirements.txt`) is required so `America/Los_Angeles` and other IANA zones work with `zoneinfo`
 
 ## Setup
 
