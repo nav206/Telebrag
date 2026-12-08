@@ -22,9 +22,15 @@ build/
 venv/
 env/
 
+# Runtime
+logs/
+*.log
+telebrag.pid
+
 # IDE / OS
 .idea/
 .vscode/
 *.swp
 .DS_Store
 Thumbs.db
+

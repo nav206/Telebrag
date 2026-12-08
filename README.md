@@ -49,11 +49,31 @@ Telebrag is here to make the fun competitive and the competitive more fun! The i
 
 5. **Add the bot** to your group and (recommended) grant it permission to react to messages if you use `CONFIRM_MODE=reaction`.
 
-6. **Run**:
+6. **Run** (foreground):
 
    ```bash
    python -m telebrag
    ```
+
+   Or on Windows, start a detached background process (keeps running after the terminal closes):
+
+   ```powershell
+   .\run.ps1
+   ```
+
+## Running on this PC
+
+The bot only works while **this computer is on** and the **Telebrag process is running**. It is not a hosted cloud service.
+
+| Action | Command |
+|--------|---------|
+| Start (background) | `.\run.ps1` |
+| Stop | `.\stop.ps1` |
+| Restart | `.\stop.ps1; .\run.ps1` |
+| Check running | `Get-Content telebrag.pid` then `Get-Process -Id <pid>` — or read `logs\telebrag.out.log` / `logs\telebrag.err.log` |
+| Tail log | `Get-Content logs\telebrag.out.log -Wait -Tail 40` |
+
+Foreground alternative: activate `.venv` and run `python -m telebrag` (stops when you close that terminal).
 
 ## How it works
 

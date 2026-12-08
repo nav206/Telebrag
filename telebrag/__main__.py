@@ -20,6 +20,9 @@ def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         level=logging.INFO,
     )
+    # httpx logs full request URLs at INFO, which would include BOT_TOKEN.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     config = load_config()
     db = Database(config.db_path)
 
