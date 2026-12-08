@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from telebrag.db import Database, StandingRow
 from telebrag.games.rules import rules_for
+from telebrag.streaks import StreakInfo, compute_streaks, streak_marker
 
 _MEDALS = ("🥇", "🥈", "🥉")
 
@@ -63,20 +64,40 @@ def _tiles_suffix(row: StandingRow) -> str:
     return f" · 🟩{row.greens} 🟨{row.yellows}"
 
 
-def format_daily(game: str, puzzle_date: date, rows: list[StandingRow]) -> str:
+def current_streaks_for_game(
+    db: Database,
+    chat_id: int,
+    game: str,
+    today: date,
+) -> dict[int, int]:
+    """user_id -> current streak length for a game."""
+    by_user = db.puzzle_dates_by_user(chat_id, game)
+    return {
+        uid: compute_streaks(dates, today).current
+        for uid, dates in by_user.items()
+    }
+
+
+def format_daily(
+    game: str,
+    puzzle_date: date,
+    rows: list[StandingRow],
+    streaks: dict[int, int] | None = None,
+) -> str:
     header = f"📅 {game} — {puzzle_date.isoformat()}"
     if not rows:
         return f"{header}\nNo scores yet."
+    streaks = streaks or {}
     lines = [header, ""]
     rules = rules_for(game)
     for i, row in enumerate(rows):
         prefix = _MEDALS[i] if i < 3 else f"{i + 1}."
+        name = display_name(row) + streak_marker(streaks.get(row.user_id, 0))
         if game == "wordle":
-            line = f"{prefix} {display_name(row)} — {_wordle_guess_label(row)}"
-            # Show greens/yellows when they matter for reading ties (always useful).
+            line = f"{prefix} {name} — {_wordle_guess_label(row)}"
             line += _tiles_suffix(row)
         else:
-            line = f"{prefix} {display_name(row)} — {row.total_score}"
+            line = f"{prefix} {name} — {row.total_score}"
             if rules.tile_tiebreakers:
                 line += _tiles_suffix(row)
         lines.append(line)
@@ -89,25 +110,28 @@ def format_period(
     start: date,
     end: date,
     rows: list[StandingRow],
+    streaks: dict[int, int] | None = None,
 ) -> str:
     header = f"📊 {game} — {title} ({start.isoformat()} → {end.isoformat()})"
     if not rows:
         return f"{header}\nNo scores yet."
+    streaks = streaks or {}
     rules = rules_for(game)
     lines = [header, ""]
     for i, row in enumerate(rows):
         prefix = _MEDALS[i] if i < 3 else f"{i + 1}."
+        name = display_name(row) + streak_marker(streaks.get(row.user_id, 0))
         avg = f"{row.average:.1f}"
         if rules.period_metric == "avg":
             line = (
-                f"{prefix} {display_name(row)} — "
+                f"{prefix} {name} — "
                 f"avg {avg} · {row.days_played}d · total {row.total_score}"
             )
             if row.hard_mode_count:
                 line += f" · 🔒{row.hard_mode_count}"
         else:
             line = (
-                f"{prefix} {display_name(row)} — "
+                f"{prefix} {name} — "
                 f"{row.total_score} total · {row.days_played}d · avg {avg}"
             )
         if rules.tile_tiebreakers:
@@ -116,15 +140,41 @@ def format_period(
     return "\n".join(lines)
 
 
+def format_streaks_board(
+    game: str,
+    rows: list[tuple[str, StreakInfo]],
+) -> str:
+    """rows: (display label, StreakInfo), already sorted."""
+    header = f"🔥 {game} streaks"
+    if not rows:
+        return f"{header}\nNo scores yet."
+    lines = [header, ""]
+    for i, (label, info) in enumerate(rows):
+        prefix = _MEDALS[i] if i < 3 else f"{i + 1}."
+        if info.current >= 2:
+            current_bit = f"🔥{info.current}"
+        else:
+            current_bit = f"current {info.current}"
+        lines.append(f"{prefix} {label} — {current_bit} · best {info.best}")
+    return "\n".join(lines)
+
+
 def build_today_message(db: Database, chat_id: int, tz_name: str) -> str:
     today = today_in_tz(tz_name)
     games = db.games_with_scores(chat_id, today)
     if not games:
         return f"No scores for today ({today.isoformat()}) yet."
-    blocks = [
-        format_daily(game, today, db.standings_daily(chat_id, game, today))
-        for game in games
-    ]
+    blocks = []
+    for game in games:
+        streaks = current_streaks_for_game(db, chat_id, game, today)
+        blocks.append(
+            format_daily(
+                game,
+                today,
+                db.standings_daily(chat_id, game, today),
+                streaks=streaks,
+            )
+        )
     return "\n\n".join(blocks)
 
 
@@ -134,16 +184,19 @@ def build_week_message(db: Database, chat_id: int, tz_name: str) -> str:
     games = db.games_with_scores(chat_id, start, end)
     if not games:
         return f"No scores this week ({start.isoformat()} → {end.isoformat()})."
-    blocks = [
-        format_period(
-            "this week",
-            game,
-            start,
-            end,
-            db.standings_range(chat_id, game, start, end),
+    blocks = []
+    for game in games:
+        streaks = current_streaks_for_game(db, chat_id, game, today)
+        blocks.append(
+            format_period(
+                "this week",
+                game,
+                start,
+                end,
+                db.standings_range(chat_id, game, start, end),
+                streaks=streaks,
+            )
         )
-        for game in games
-    ]
     return "\n\n".join(blocks)
 
 
@@ -153,16 +206,41 @@ def build_month_message(db: Database, chat_id: int, tz_name: str) -> str:
     games = db.games_with_scores(chat_id, start, end)
     if not games:
         return f"No scores this month ({start.isoformat()} → {end.isoformat()})."
-    blocks = [
-        format_period(
-            "this month",
-            game,
-            start,
-            end,
-            db.standings_range(chat_id, game, start, end),
+    blocks = []
+    for game in games:
+        streaks = current_streaks_for_game(db, chat_id, game, today)
+        blocks.append(
+            format_period(
+                "this month",
+                game,
+                start,
+                end,
+                db.standings_range(chat_id, game, start, end),
+                streaks=streaks,
+            )
         )
-        for game in games
-    ]
+    return "\n\n".join(blocks)
+
+
+def build_streaks_message(db: Database, chat_id: int, tz_name: str) -> str:
+    today = today_in_tz(tz_name)
+    games = db.games_in_chat(chat_id)
+    if not games:
+        return "No scores recorded in this chat yet."
+    blocks: list[str] = []
+    for game in games:
+        by_user = db.puzzle_dates_by_user(chat_id, game)
+        users = db.users_by_id(list(by_user.keys()))
+        scored: list[tuple[str, StreakInfo, int]] = []
+        for uid, dates in by_user.items():
+            info = compute_streaks(dates, today)
+            display, username = users.get(uid, (str(uid), None))
+            label = f"{display} (@{username})" if username else display
+            scored.append((label, info, uid))
+        scored.sort(key=lambda t: (-t[1].current, -t[1].best, t[0].lower()))
+        blocks.append(
+            format_streaks_board(game, [(label, info) for label, info, _ in scored])
+        )
     return "\n\n".join(blocks)
 
 
@@ -175,6 +253,7 @@ Commands:
 /today or /daily — standings for today's puzzle date
 /week — week standings (Mon–Sun)
 /month — calendar month standings
+/streaks — current and best daily streaks per game
 /help — this message
 
 Games supported: maptap, wordle
@@ -182,6 +261,11 @@ Games supported: maptap, wordle
 Ranking:
 • Maptap — higher final score is better; week/month = sum of dailies
 • Wordle — fewer guesses is better; at equal guesses hard mode (*) ranks above normal, then greens/yellows. X/6 ranks last (counts as 7, no hard bonus). Week/month = avg effective guesses (hard solve = guesses − 0.5), lower better; ties by greens then yellows.
+
+Streaks:
+• Per game (Maptap and Wordle counted separately).
+• Consecutive puzzle days in TZ_NAME; still alive if you played today or yesterday.
+• Standings show 🔥N next to a name when current streak is 2+.
 
 Notes:
 • One score per person per game per puzzle date (first post wins).

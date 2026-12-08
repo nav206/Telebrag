@@ -11,6 +11,7 @@ from telebrag.handlers import (
     month_command,
     on_error,
     on_text_message,
+    streaks_command,
     today_command,
     week_command,
 )
@@ -39,6 +40,7 @@ def main() -> None:
     app.add_handler(CommandHandler(["today", "daily"], today_command))
     app.add_handler(CommandHandler("week", week_command))
     app.add_handler(CommandHandler("month", month_command))
+    app.add_handler(CommandHandler("streaks", streaks_command))
     app.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, on_text_message)
     )

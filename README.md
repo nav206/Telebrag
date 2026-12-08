@@ -2,7 +2,7 @@
 
 Telegram bot for daily game rankings — keep your groupchat competitive.
 
-Telebrag watches group messages for puzzle result snippets (starting with **Maptap**), records scores per chat / user / game / puzzle date, and serves leaderboards with `/today`, `/week`, and `/month`.
+Telebrag watches group messages for puzzle result snippets (Maptap, Wordle, …), records scores per chat / user / game / puzzle date, and serves leaderboards with `/today`, `/week`, `/month`, and `/streaks`.
 
 Telebrag is here to make the fun competitive and the competitive more fun! The idea started as a scorekeeper and a leaderboard for my friends' groupchat of 4 friends, where we are chronically addicted to Maptap.
 
@@ -130,9 +130,16 @@ Wordle 1,234 3/6*
 | `/today` `/daily`  | Standings for today’s puzzle date (per game, each game’s ranking rules)       |
 | `/week`            | Mon–Sun week standings (Maptap: sum; Wordle: avg guesses)                     |
 | `/month`           | Current calendar month (same per-game rules)                                  |
+| `/streaks`         | Current and best daily streaks per user per game                              |
 | `/help`            | Command list                                                                  |
 
 “Today” / week / month use `TZ_NAME` (default Los Angeles).
+
+### Streaks
+
+- Tracked **per game** (Maptap and Wordle separately) using consecutive **puzzle dates**.
+- A streak stays alive if the latest play is **today or yesterday** in `TZ_NAME`; missing a full day resets the current streak to 0.
+- `/streaks` shows current and best; `/today`, `/week`, and `/month` show `🔥N` beside a name when current streak is 2+.
 
 ## Project layout
 
@@ -142,6 +149,7 @@ telebrag/
   db.py              # SQLite schema + standings queries
   handlers.py        # Telegram command + message handlers
   standings.py       # date windows + formatting
+  streaks.py         # consecutive-day streak math
   __main__.py        # entrypoint
   games/
     base.py          # ParsedScore + ScoreParser protocol

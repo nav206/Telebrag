@@ -251,6 +251,59 @@ class Database:
             ).fetchall()
         return [r["game"] for r in rows]
 
+    def games_in_chat(self, chat_id: int) -> list[str]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT game FROM scores
+                WHERE chat_id = ?
+                ORDER BY game
+                """,
+                (chat_id,),
+            ).fetchall()
+        return [r["game"] for r in rows]
+
+    def puzzle_dates_by_user(
+        self,
+        chat_id: int,
+        game: str,
+    ) -> dict[int, list[date]]:
+        """Map user_id -> sorted unique puzzle dates for a chat/game."""
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT user_id, puzzle_date
+                FROM scores
+                WHERE chat_id = ? AND game = ?
+                ORDER BY user_id, puzzle_date
+                """,
+                (chat_id, game),
+            ).fetchall()
+        out: dict[int, list[date]] = {}
+        for row in rows:
+            uid = int(row["user_id"])
+            out.setdefault(uid, []).append(date.fromisoformat(row["puzzle_date"]))
+        return out
+
+    def users_by_id(self, user_ids: list[int]) -> dict[int, tuple[str, str | None]]:
+        """Map user_id -> (display_name, username)."""
+        if not user_ids:
+            return {}
+        placeholders = ",".join("?" for _ in user_ids)
+        with self.connection() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT user_id, display_name, username
+                FROM users
+                WHERE user_id IN ({placeholders})
+                """,
+                tuple(user_ids),
+            ).fetchall()
+        return {
+            int(r["user_id"]): (r["display_name"], r["username"])
+            for r in rows
+        }
+
 
 def _daily_order_sql(rules: StandingsRules) -> str:
     parts = [f"s.final_score {rules.daily_direction.value}"]

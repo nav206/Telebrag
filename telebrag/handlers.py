@@ -14,6 +14,7 @@ from telebrag.games import try_parse
 from telebrag.standings import (
     HELP_TEXT,
     build_month_message,
+    build_streaks_message,
     build_today_message,
     build_week_message,
 )
@@ -96,6 +97,17 @@ async def month_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     chat_id = update.effective_chat.id  # type: ignore[union-attr]
     text = build_month_message(_db(context), chat_id, _tz_name(context))
+    await update.message.reply_text(text)
+
+
+@_with_error_reply
+async def streaks_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not _require_group(update):
+        if update.message:
+            await update.message.reply_text("Use /streaks in a group chat.")
+        return
+    chat_id = update.effective_chat.id  # type: ignore[union-attr]
+    text = build_streaks_message(_db(context), chat_id, _tz_name(context))
     await update.message.reply_text(text)
 
 
