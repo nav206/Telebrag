@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from telebrag.db import Database, StandingRow
+from telebrag.games.rules import rules_for
 
 _MEDALS = ("🥇", "🥈", "🥉")
 
@@ -36,14 +37,38 @@ def display_name(row: StandingRow) -> str:
     return row.display_name
 
 
+def _wordle_guess_label(row: StandingRow) -> str:
+    details = row.details or {}
+    if details.get("failed") or row.total_score >= 7:
+        return "X/6"
+    guesses = details.get("guesses")
+    if guesses is None:
+        guesses = row.total_score
+    hard = "*" if details.get("hard_mode") else ""
+    return f"{guesses}/6{hard}"
+
+
+def _tiles_suffix(row: StandingRow) -> str:
+    return f" · 🟩{row.greens} 🟨{row.yellows}"
+
+
 def format_daily(game: str, puzzle_date: date, rows: list[StandingRow]) -> str:
     header = f"📅 {game} — {puzzle_date.isoformat()}"
     if not rows:
         return f"{header}\nNo scores yet."
     lines = [header, ""]
+    rules = rules_for(game)
     for i, row in enumerate(rows):
         prefix = _MEDALS[i] if i < 3 else f"{i + 1}."
-        lines.append(f"{prefix} {display_name(row)} — {row.total_score}")
+        if game == "wordle":
+            line = f"{prefix} {display_name(row)} — {_wordle_guess_label(row)}"
+            # Show greens/yellows when they matter for reading ties (always useful).
+            line += _tiles_suffix(row)
+        else:
+            line = f"{prefix} {display_name(row)} — {row.total_score}"
+            if rules.tile_tiebreakers:
+                line += _tiles_suffix(row)
+        lines.append(line)
     return "\n".join(lines)
 
 
@@ -57,14 +82,24 @@ def format_period(
     header = f"📊 {game} — {title} ({start.isoformat()} → {end.isoformat()})"
     if not rows:
         return f"{header}\nNo scores yet."
+    rules = rules_for(game)
     lines = [header, ""]
     for i, row in enumerate(rows):
         prefix = _MEDALS[i] if i < 3 else f"{i + 1}."
         avg = f"{row.average:.1f}"
-        lines.append(
-            f"{prefix} {display_name(row)} — "
-            f"{row.total_score} total · {row.days_played}d · avg {avg}"
-        )
+        if rules.period_metric == "avg":
+            line = (
+                f"{prefix} {display_name(row)} — "
+                f"avg {avg} · {row.days_played}d · total {row.total_score}"
+            )
+        else:
+            line = (
+                f"{prefix} {display_name(row)} — "
+                f"{row.total_score} total · {row.days_played}d · avg {avg}"
+            )
+        if rules.tile_tiebreakers:
+            line += _tiles_suffix(row)
+        lines.append(line)
     return "\n".join(lines)
 
 
@@ -125,14 +160,17 @@ Post your game result in the chat and I'll record it automatically.
 
 Commands:
 /today or /daily — standings for today's puzzle date
-/week — week standings (Mon–Sun): total of daily scores, days played, average
-/month — calendar month standings (same ranking)
+/week — week standings (Mon–Sun)
+/month — calendar month standings
 /help — this message
 
-Games supported: maptap
+Games supported: maptap, wordle
+
+Ranking:
+• Maptap — higher final score is better; week/month = sum of dailies
+• Wordle — fewer guesses is better (X/6 ranks last / counts as 7); week/month = average guesses (lower better), ties by greens then yellows
 
 Notes:
 • One score per person per game per puzzle date (first post wins).
 • "Today" uses the TZ_NAME timezone (default America/Los_Angeles).
-• Week/month rank by sum of daily final scores.
 """

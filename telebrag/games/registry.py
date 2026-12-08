@@ -4,19 +4,37 @@ from datetime import datetime
 
 from telebrag.games.base import ParsedScore, ScoreParser
 from telebrag.games.maptap import parser as maptap_parser
+from telebrag.games.rules import (
+    MAPTAP_RULES,
+    WORDLE_RULES,
+    StandingsRules,
+    register_rules,
+    rules_for,
+)
+from telebrag.games.wordle import parser as wordle_parser
 
 _PARSERS: dict[str, ScoreParser] = {
     maptap_parser.game_name: maptap_parser,
+    wordle_parser.game_name: wordle_parser,
 }
 
+register_rules(maptap_parser.game_name, MAPTAP_RULES)
+register_rules(wordle_parser.game_name, WORDLE_RULES)
 
-def register(parser: ScoreParser) -> None:
+
+def register(parser: ScoreParser, rules: StandingsRules | None = None) -> None:
     """Register a game parser (used by tests / future plugins)."""
     _PARSERS[parser.game_name] = parser
+    if rules is not None:
+        register_rules(parser.game_name, rules)
 
 
 def get_parser(game_name: str) -> ScoreParser | None:
     return _PARSERS.get(game_name)
+
+
+def get_rules(game_name: str) -> StandingsRules:
+    return rules_for(game_name)
 
 
 def iter_parsers() -> list[ScoreParser]:

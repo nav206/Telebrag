@@ -8,6 +8,8 @@ from datetime import date
 from pathlib import Path
 from typing import Iterator
 
+from telebrag.games.rules import StandingsRules, rules_for
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS chats (
@@ -54,6 +56,9 @@ class StandingRow:
     total_score: int
     days_played: int
     average: float
+    greens: int = 0
+    yellows: int = 0
+    details: dict | None = None
 
 
 class Database:
@@ -156,24 +161,29 @@ class Database:
         game: str,
         puzzle_date: date,
     ) -> list[StandingRow]:
+        rules = rules_for(game)
+        order = _daily_order_sql(rules)
         with self.connection() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT
                     s.user_id,
                     u.display_name,
                     u.username,
                     s.final_score AS total_score,
                     1 AS days_played,
-                    CAST(s.final_score AS REAL) AS average
+                    CAST(s.final_score AS REAL) AS average,
+                    COALESCE(CAST(json_extract(s.details_json, '$.greens') AS INTEGER), 0) AS greens,
+                    COALESCE(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER), 0) AS yellows,
+                    s.details_json
                 FROM scores s
                 JOIN users u ON u.user_id = s.user_id
                 WHERE s.chat_id = ? AND s.game = ? AND s.puzzle_date = ?
-                ORDER BY s.final_score DESC, s.created_at ASC
+                ORDER BY {order}
                 """,
                 (chat_id, game, puzzle_date.isoformat()),
             ).fetchall()
-        return [_row_to_standing(r) for r in rows]
+        return [_row_to_standing(r, include_details=True) for r in rows]
 
     def standings_range(
         self,
@@ -182,17 +192,21 @@ class Database:
         start: date,
         end: date,
     ) -> list[StandingRow]:
-        """Rank by sum of daily final scores; include days played and average."""
+        """Period standings using per-game aggregation and sort direction."""
+        rules = rules_for(game)
+        order = _period_order_sql(rules)
         with self.connection() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT
                     s.user_id,
                     u.display_name,
                     u.username,
                     SUM(s.final_score) AS total_score,
                     COUNT(*) AS days_played,
-                    AVG(s.final_score) AS average
+                    AVG(s.final_score) AS average,
+                    COALESCE(SUM(CAST(json_extract(s.details_json, '$.greens') AS INTEGER)), 0) AS greens,
+                    COALESCE(SUM(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER)), 0) AS yellows
                 FROM scores s
                 JOIN users u ON u.user_id = s.user_id
                 WHERE s.chat_id = ?
@@ -200,7 +214,7 @@ class Database:
                   AND s.puzzle_date >= ?
                   AND s.puzzle_date <= ?
                 GROUP BY s.user_id
-                ORDER BY total_score DESC, days_played DESC, average DESC
+                ORDER BY {order}
                 """,
                 (chat_id, game, start.isoformat(), end.isoformat()),
             ).fetchall()
@@ -227,7 +241,38 @@ class Database:
         return [r["game"] for r in rows]
 
 
-def _row_to_standing(row: sqlite3.Row) -> StandingRow:
+def _daily_order_sql(rules: StandingsRules) -> str:
+    parts = [f"s.final_score {rules.daily_direction.value}"]
+    if rules.tile_tiebreakers:
+        parts.append(
+            "COALESCE(CAST(json_extract(s.details_json, '$.greens') AS INTEGER), 0) DESC"
+        )
+        parts.append(
+            "COALESCE(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER), 0) DESC"
+        )
+    parts.append("s.created_at ASC")
+    return ", ".join(parts)
+
+
+def _period_order_sql(rules: StandingsRules) -> str:
+    primary = "average" if rules.period_metric == "avg" else "total_score"
+    parts = [f"{primary} {rules.period_direction.value}"]
+    if rules.tile_tiebreakers:
+        parts.append("greens DESC")
+        parts.append("yellows DESC")
+    elif rules.period_metric == "sum":
+        parts.append("days_played DESC")
+        parts.append("average DESC")
+    else:
+        parts.append("days_played DESC")
+    return ", ".join(parts)
+
+
+def _row_to_standing(row: sqlite3.Row, include_details: bool = False) -> StandingRow:
+    keys = row.keys()
+    details = None
+    if include_details and "details_json" in keys and row["details_json"]:
+        details = json.loads(row["details_json"])
     return StandingRow(
         user_id=row["user_id"],
         display_name=row["display_name"],
@@ -235,4 +280,7 @@ def _row_to_standing(row: sqlite3.Row) -> StandingRow:
         total_score=int(row["total_score"]),
         days_played=int(row["days_played"]),
         average=float(row["average"]),
+        greens=int(row["greens"]) if "greens" in keys and row["greens"] is not None else 0,
+        yellows=int(row["yellows"]) if "yellows" in keys and row["yellows"] is not None else 0,
+        details=details,
     )

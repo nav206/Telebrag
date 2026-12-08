@@ -78,12 +78,20 @@ Foreground alternative: activate `.venv` and run `python -m telebrag` (stops whe
 ## How it works
 
 - Each **group chat** is a league (keyed by Telegram `chat_id`). Named leagues / join codes are reserved in the schema for later — not built yet.
-- When someone posts a recognized score snippet (Maptap today), the bot:
+- When someone posts a recognized score snippet, the bot:
   - Identifies the sender (Telegram user id + display name / username; name is updated when it changes)
   - Parses the **puzzle date** from the snippet (not the message timestamp)
-  - Stores the final score, round scores, message id, and raw text
+  - Stores the ranking score, game-specific details, message id, and raw text
   - Confirms with a 👍 reaction (or a short reply)
 - **One score per user per game per puzzle date per chat.** Duplicates keep the first post; the bot replies that it was already recorded.
+- Ranking direction is **per game** (see below): Maptap is higher-is-better; Wordle is lower-is-better.
+
+### Supported games & ranking
+
+| Game | Daily ranking | Week / month |
+|------|---------------|--------------|
+| **Maptap** | Higher final score wins | Sum of daily finals (higher better); show days + average |
+| **Wordle** | Fewer guesses wins; ties → more greens, then more yellows. `X/6` ranks below every solve (ties among fails: greens, then yellows) | Average guesses (a fail counts as **7**), lower better; show days played + total guesses; ties → total greens, then yellows |
 
 ### Maptap format
 
@@ -99,13 +107,28 @@ Final score: 703
 - Ranking score = **Final score** (higher is better). Round scores are stored for future consistency stats.
 - Text before/after the snippet in the same message is ignored; the parser searches inside the message.
 
+### Wordle format
+
+```
+Wordle 1,234 3/6*
+
+⬛🟨⬛⬛⬛
+🟨⬛🟩⬛⬛
+🟩🟩🟩🟩🟩
+```
+
+- Header: `Wordle <n> <guesses>/6` with optional hard-mode `*`. Number may include commas or spaces (`1,234`, `1 234`, `1234`). Failures use `X/6`.
+- Puzzle date = Wordle epoch **2021-06-19** (puzzle #0) + *n* days (e.g. #1000 → 2024-03-15).
+- Grid accepts dark/light and colorblind squares (⬛⬜ / 🟨🟦 / 🟩🟧). Row count must match guesses (`X` → 6 rows).
+- Stored details include hard mode, greens/yellows, and grid rows. Ranking uses guesses (fail → 7) with green/yellow tie-breakers.
+
 ### Commands (group chats)
 
 | Command            | What it shows                                                                 |
 |--------------------|-------------------------------------------------------------------------------|
-| `/today` `/daily`  | Standings for today’s puzzle date (per game), ranked by final score           |
-| `/week`            | Mon–Sun week: **sum of daily finals**, days played, average                   |
-| `/month`           | Current calendar month: same ranking rules                                    |
+| `/today` `/daily`  | Standings for today’s puzzle date (per game, each game’s ranking rules)       |
+| `/week`            | Mon–Sun week standings (Maptap: sum; Wordle: avg guesses)                     |
+| `/month`           | Current calendar month (same per-game rules)                                  |
 | `/help`            | Command list                                                                  |
 
 “Today” / week / month use `TZ_NAME` (default Los Angeles).
@@ -121,14 +144,17 @@ telebrag/
   __main__.py        # entrypoint
   games/
     base.py          # ParsedScore + ScoreParser protocol
+    rules.py         # per-game sort direction / period metric
     registry.py      # try_parse() across registered games
     maptap.py        # Maptap parser
+    wordle.py        # Wordle parser
 tests/
   test_maptap.py
+  test_wordle.py
   test_db.py
 ```
 
-Adding a game later: one new file under `games/`, register it in `registry.py`. Stats / achievements / “wrapped” can hang off stored round details and the scores table without schema churn.
+Adding a game later: one new file under `games/`, register it in `registry.py`, add `StandingsRules` in `rules.py`. Stats / achievements / “wrapped” can hang off stored details and the scores table without schema churn.
 
 ## Extending
 
@@ -140,7 +166,7 @@ Possible future directions: Slack and Discord support.
 pytest -q
 ```
 
-Covered: Maptap parsing (sample, surrounding text, URL variants, year rollover, non-matches) and DB standings (daily / weekly / monthly, duplicates, name updates).
+Covered: Maptap + Wordle parsing (variants, surrounding text, non-matches, date inference) and DB standings (daily / weekly / monthly, duplicates, Wordle tie-breakers).
 
 **Not tested:** live Telegram API (needs a real `BOT_TOKEN` and a group). Run the bot locally with your token to verify reactions / commands in chat.
 
