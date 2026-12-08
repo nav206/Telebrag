@@ -1,0 +1,238 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Iterator
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS chats (
+    chat_id     INTEGER PRIMARY KEY,
+    title       TEXT,
+    -- Reserved for future named leagues / join codes.
+    join_code   TEXT UNIQUE,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    user_id     INTEGER PRIMARY KEY,
+    username    TEXT,
+    display_name TEXT NOT NULL,
+    updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS scores (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id     INTEGER NOT NULL,
+    user_id     INTEGER NOT NULL,
+    game        TEXT NOT NULL,
+    puzzle_date TEXT NOT NULL,  -- ISO date YYYY-MM-DD
+    final_score INTEGER NOT NULL,
+    details_json TEXT NOT NULL DEFAULT '{}',
+    message_id  INTEGER NOT NULL,
+    raw_text    TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (chat_id) REFERENCES chats(chat_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id),
+    UNIQUE (chat_id, user_id, game, puzzle_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_scores_chat_game_date
+    ON scores (chat_id, game, puzzle_date);
+"""
+
+
+@dataclass(frozen=True)
+class StandingRow:
+    user_id: int
+    display_name: str
+    username: str | None
+    total_score: int
+    days_played: int
+    average: float
+
+
+class Database:
+    def __init__(self, path: str | Path) -> None:
+        self.path = str(path)
+        self._init_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        return conn
+
+    @contextmanager
+    def connection(self) -> Iterator[sqlite3.Connection]:
+        conn = self._connect()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def _init_schema(self) -> None:
+        with self.connection() as conn:
+            conn.executescript(SCHEMA)
+
+    def upsert_chat(self, chat_id: int, title: str | None) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO chats (chat_id, title) VALUES (?, ?)
+                ON CONFLICT(chat_id) DO UPDATE SET
+                    title = COALESCE(excluded.title, chats.title)
+                """,
+                (chat_id, title),
+            )
+
+    def upsert_user(
+        self,
+        user_id: int,
+        username: str | None,
+        display_name: str,
+    ) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO users (user_id, username, display_name)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    username = excluded.username,
+                    display_name = excluded.display_name,
+                    updated_at = datetime('now')
+                """,
+                (user_id, username, display_name),
+            )
+
+    def insert_score(
+        self,
+        *,
+        chat_id: int,
+        user_id: int,
+        game: str,
+        puzzle_date: date,
+        final_score: int,
+        details: dict,
+        message_id: int,
+        raw_text: str,
+    ) -> bool:
+        """Insert a score. Returns True if inserted, False if duplicate (kept first)."""
+        try:
+            with self.connection() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO scores (
+                        chat_id, user_id, game, puzzle_date, final_score,
+                        details_json, message_id, raw_text
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        chat_id,
+                        user_id,
+                        game,
+                        puzzle_date.isoformat(),
+                        final_score,
+                        json.dumps(details),
+                        message_id,
+                        raw_text,
+                    ),
+                )
+            return True
+        except sqlite3.IntegrityError:
+            return False
+
+    def standings_daily(
+        self,
+        chat_id: int,
+        game: str,
+        puzzle_date: date,
+    ) -> list[StandingRow]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    s.user_id,
+                    u.display_name,
+                    u.username,
+                    s.final_score AS total_score,
+                    1 AS days_played,
+                    CAST(s.final_score AS REAL) AS average
+                FROM scores s
+                JOIN users u ON u.user_id = s.user_id
+                WHERE s.chat_id = ? AND s.game = ? AND s.puzzle_date = ?
+                ORDER BY s.final_score DESC, s.created_at ASC
+                """,
+                (chat_id, game, puzzle_date.isoformat()),
+            ).fetchall()
+        return [_row_to_standing(r) for r in rows]
+
+    def standings_range(
+        self,
+        chat_id: int,
+        game: str,
+        start: date,
+        end: date,
+    ) -> list[StandingRow]:
+        """Rank by sum of daily final scores; include days played and average."""
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    s.user_id,
+                    u.display_name,
+                    u.username,
+                    SUM(s.final_score) AS total_score,
+                    COUNT(*) AS days_played,
+                    AVG(s.final_score) AS average
+                FROM scores s
+                JOIN users u ON u.user_id = s.user_id
+                WHERE s.chat_id = ?
+                  AND s.game = ?
+                  AND s.puzzle_date >= ?
+                  AND s.puzzle_date <= ?
+                GROUP BY s.user_id
+                ORDER BY total_score DESC, days_played DESC, average DESC
+                """,
+                (chat_id, game, start.isoformat(), end.isoformat()),
+            ).fetchall()
+        return [_row_to_standing(r) for r in rows]
+
+    def games_with_scores(
+        self,
+        chat_id: int,
+        start: date,
+        end: date | None = None,
+    ) -> list[str]:
+        end = end or start
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT game FROM scores
+                WHERE chat_id = ?
+                  AND puzzle_date >= ?
+                  AND puzzle_date <= ?
+                ORDER BY game
+                """,
+                (chat_id, start.isoformat(), end.isoformat()),
+            ).fetchall()
+        return [r["game"] for r in rows]
+
+
+def _row_to_standing(row: sqlite3.Row) -> StandingRow:
+    return StandingRow(
+        user_id=row["user_id"],
+        display_name=row["display_name"],
+        username=row["username"],
+        total_score=int(row["total_score"]),
+        days_played=int(row["days_played"]),
+        average=float(row["average"]),
+    )
