@@ -91,7 +91,7 @@ Foreground alternative: activate `.venv` and run `python -m telebrag` (stops whe
 | Game | Daily ranking | Week / month |
 |------|---------------|--------------|
 | **Maptap** | Higher final score wins | Sum of daily finals (higher better); show days + average |
-| **Wordle** | Fewer guesses wins; ties → more greens, then more yellows. `X/6` ranks below every solve (ties among fails: greens, then yellows) | Average guesses (a fail counts as **7**), lower better; show days played + total guesses; ties → total greens, then yellows |
+| **Wordle** | Fewer guesses wins; at equal guesses a hard-mode `*` solve ranks above a normal solve, then more greens, then more yellows. `X/6` ranks below every solve (no hard-mode boost on fails; ties among fails: greens, then yellows) | Average of **effective** guesses (hard solve = guesses − `WORDLE_HARD_MODE_BONUS` default **0.5**; fail = **7** with no bonus), lower better. Display shows raw total guesses, days played, 🔒 hard-day count, and the bonus-adjusted average; ties → total greens, then yellows |
 
 ### Maptap format
 
@@ -120,7 +120,7 @@ Wordle 1,234 3/6*
 - Header: `Wordle <n> <guesses>/6` with optional hard-mode `*`. Number may include commas or spaces (`1,234`, `1 234`, `1234`). Failures use `X/6`.
 - Puzzle date = Wordle epoch **2021-06-19** (puzzle #0) + *n* days (e.g. #1000 → 2024-03-15).
 - Grid accepts dark/light and colorblind squares (⬛⬜ / 🟨🟦 / 🟩🟧). Row count must match guesses (`X` → 6 rows).
-- Stored details include hard mode, greens/yellows, and grid rows. Ranking uses guesses (fail → 7) with green/yellow tie-breakers.
+- Stored details include hard mode, greens/yellows, and grid rows. Ranking uses guesses (fail → 7); hard mode is a daily tie-break and a 0.5 effective-guess bonus on week/month averages (see table above).
 
 ### Commands (group chats)
 

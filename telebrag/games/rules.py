@@ -4,6 +4,10 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Literal
 
+# Hard-mode Wordle solves count as guesses minus this for week/month averages.
+# Kept below 1.0 so a normal N always beats an (N+1)* hard solve.
+WORDLE_HARD_MODE_BONUS = 0.5
+
 
 class SortDirection(str, Enum):
     ASC = "ASC"
@@ -16,11 +20,15 @@ class StandingsRules:
 
     # Primary daily key is scores.final_score.
     daily_direction: SortDirection
-    # Period primary metric: sum or average of final_score.
+    # Period primary metric: sum or average of final_score (or effective score).
     period_metric: Literal["sum", "avg"]
     period_direction: SortDirection
     # When True, break ties by greens DESC then yellows DESC (from details_json).
     tile_tiebreakers: bool = False
+    # When True, at equal final_score prefer hard_mode solves (not failures).
+    hard_mode_daily_tiebreak: bool = False
+    # If set, period averages use effective guesses (hard solve = score - bonus).
+    period_hard_mode_bonus: float | None = None
 
 
 MAPTAP_RULES = StandingsRules(
@@ -35,6 +43,8 @@ WORDLE_RULES = StandingsRules(
     period_metric="avg",
     period_direction=SortDirection.ASC,
     tile_tiebreakers=True,
+    hard_mode_daily_tiebreak=True,
+    period_hard_mode_bonus=WORDLE_HARD_MODE_BONUS,
 )
 
 _RULES: dict[str, StandingsRules] = {

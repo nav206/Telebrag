@@ -58,7 +58,16 @@ class StandingRow:
     average: float
     greens: int = 0
     yellows: int = 0
+    hard_mode_count: int = 0
     details: dict | None = None
+
+
+# JSON true/1 for hard_mode on a non-failure solve.
+_HARD_SOLVE = """(
+    s.final_score < 7
+    AND COALESCE(json_extract(s.details_json, '$.failed'), 0) NOT IN (1, 'true')
+    AND COALESCE(json_extract(s.details_json, '$.hard_mode'), 0) IN (1, 'true')
+)"""
 
 
 class Database:
@@ -195,6 +204,7 @@ class Database:
         """Period standings using per-game aggregation and sort direction."""
         rules = rules_for(game)
         order = _period_order_sql(rules)
+        average_expr = _period_average_sql(rules)
         with self.connection() as conn:
             rows = conn.execute(
                 f"""
@@ -204,9 +214,10 @@ class Database:
                     u.username,
                     SUM(s.final_score) AS total_score,
                     COUNT(*) AS days_played,
-                    AVG(s.final_score) AS average,
+                    {average_expr} AS average,
                     COALESCE(SUM(CAST(json_extract(s.details_json, '$.greens') AS INTEGER)), 0) AS greens,
-                    COALESCE(SUM(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER)), 0) AS yellows
+                    COALESCE(SUM(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER)), 0) AS yellows,
+                    COALESCE(SUM(CASE WHEN {_HARD_SOLVE} THEN 1 ELSE 0 END), 0) AS hard_mode_count
                 FROM scores s
                 JOIN users u ON u.user_id = s.user_id
                 WHERE s.chat_id = ?
@@ -243,6 +254,9 @@ class Database:
 
 def _daily_order_sql(rules: StandingsRules) -> str:
     parts = [f"s.final_score {rules.daily_direction.value}"]
+    if rules.hard_mode_daily_tiebreak:
+        # Prefer hard-mode solves at equal guesses; failures get no hard boost.
+        parts.append(f"CASE WHEN {_HARD_SOLVE} THEN 1 ELSE 0 END DESC")
     if rules.tile_tiebreakers:
         parts.append(
             "COALESCE(CAST(json_extract(s.details_json, '$.greens') AS INTEGER), 0) DESC"
@@ -252,6 +266,19 @@ def _daily_order_sql(rules: StandingsRules) -> str:
         )
     parts.append("s.created_at ASC")
     return ", ".join(parts)
+
+
+def _period_average_sql(rules: StandingsRules) -> str:
+    if rules.period_hard_mode_bonus is None:
+        return "AVG(s.final_score)"
+    bonus = float(rules.period_hard_mode_bonus)
+    # Controlled float constant only — not user input.
+    return f"""AVG(
+        CASE
+            WHEN {_HARD_SOLVE} THEN s.final_score - {bonus}
+            ELSE s.final_score
+        END
+    )"""
 
 
 def _period_order_sql(rules: StandingsRules) -> str:
@@ -282,5 +309,10 @@ def _row_to_standing(row: sqlite3.Row, include_details: bool = False) -> Standin
         average=float(row["average"]),
         greens=int(row["greens"]) if "greens" in keys and row["greens"] is not None else 0,
         yellows=int(row["yellows"]) if "yellows" in keys and row["yellows"] is not None else 0,
+        hard_mode_count=(
+            int(row["hard_mode_count"])
+            if "hard_mode_count" in keys and row["hard_mode_count"] is not None
+            else 0
+        ),
         details=details,
     )

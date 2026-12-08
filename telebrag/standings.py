@@ -92,6 +92,8 @@ def format_period(
                 f"{prefix} {display_name(row)} — "
                 f"avg {avg} · {row.days_played}d · total {row.total_score}"
             )
+            if row.hard_mode_count:
+                line += f" · 🔒{row.hard_mode_count}"
         else:
             line = (
                 f"{prefix} {display_name(row)} — "
@@ -168,7 +170,7 @@ Games supported: maptap, wordle
 
 Ranking:
 • Maptap — higher final score is better; week/month = sum of dailies
-• Wordle — fewer guesses is better (X/6 ranks last / counts as 7); week/month = average guesses (lower better), ties by greens then yellows
+• Wordle — fewer guesses is better; at equal guesses hard mode (*) ranks above normal, then greens/yellows. X/6 ranks last (counts as 7, no hard bonus). Week/month = avg effective guesses (hard solve = guesses − 0.5), lower better; ties by greens then yellows.
 
 Notes:
 • One score per person per game per puzzle date (first post wins).
