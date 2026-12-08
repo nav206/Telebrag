@@ -34,3 +34,5 @@ telebrag.pid
 .DS_Store
 Thumbs.db
 
+
+.env.txt
