@@ -277,7 +277,13 @@ Commands:
 /week — week standings (Mon–Sun)
 /month — calendar month standings
 /streaks — current and best daily streaks per game
+/add — reply to a missed score to record it (poster or admin)
 /help — this message
+
+Missed / forwarded scores:
+• Forward a score into the group — credited to the original author (not the forwarder).
+• Or reply to a score with /add (original poster or a chat admin).
+• Privacy-hidden forwards need a matching known display name; otherwise ask that person to post or /add.
 
 Games supported: maptap, wordle
 

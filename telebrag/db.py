@@ -304,6 +304,27 @@ class Database:
             for r in rows
         }
 
+    def find_users_by_display_name(
+        self, display_name: str
+    ) -> list[tuple[int, str | None, str]]:
+        """Case-insensitive exact match on stored display_name. Returns (id, username, display_name)."""
+        needle = display_name.strip()
+        if not needle:
+            return []
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT user_id, username, display_name
+                FROM users
+                WHERE lower(display_name) = lower(?)
+                """,
+                (needle,),
+            ).fetchall()
+        return [
+            (int(r["user_id"]), r["username"], r["display_name"])
+            for r in rows
+        ]
+
 
 def _daily_order_sql(rules: StandingsRules) -> str:
     parts = [f"s.final_score {rules.daily_direction.value}"]

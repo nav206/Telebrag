@@ -7,6 +7,7 @@ from telegram.ext import Application, CommandHandler, MessageHandler, filters
 from telebrag.config import load_config
 from telebrag.db import Database
 from telebrag.handlers import (
+    add_command,
     help_command,
     month_command,
     on_error,
@@ -43,6 +44,7 @@ def main() -> None:
     app.add_handler(CommandHandler("week", week_command))
     app.add_handler(CommandHandler("month", month_command))
     app.add_handler(CommandHandler("streaks", streaks_command))
+    app.add_handler(CommandHandler("add", add_command))
     app.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, on_text_message)
     )

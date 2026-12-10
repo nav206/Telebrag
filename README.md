@@ -2,7 +2,7 @@
 
 Telegram bot for daily game rankings — keep your groupchat competitive.
 
-Telebrag watches group messages for puzzle result snippets (Maptap, Wordle, …), records scores per chat / user / game / puzzle date, and serves leaderboards with `/today`, `/yesterday`, `/week`, `/month`, and `/streaks`.
+Telebrag watches group messages for puzzle result snippets (Maptap, Wordle, …), records scores per chat / user / game / puzzle date (including forwards and `/add` for missed posts), and serves leaderboards with `/today`, `/yesterday`, `/week`, `/month`, and `/streaks`.
 
 Telebrag is here to make the fun competitive and the competitive more fun! The idea started as a scorekeeper and a leaderboard for my friends' groupchat of 4 friends, where we are chronically addicted to Maptap.
 
@@ -132,7 +132,14 @@ Wordle 1,234 3/6*
 | `/week`            | Mon–Sun week standings (Maptap: sum; Wordle: avg guesses)                     |
 | `/month`           | Current calendar month (same per-game rules)                                  |
 | `/streaks`         | Current and best daily streaks per user per game                              |
+| `/add`             | Reply to a missed score to record it (original poster or chat admin)          |
 | `/help`            | Command list                                                                  |
+
+### Missed & forwarded scores
+
+- **Forward** a score into the group: recorded for the **original author**, not the forwarder.
+- **`/add`**: reply to a score message (poster or admin). If that message is a forward, credit the forward’s original author.
+- Privacy-hidden forwards (name only): matched case-insensitively to a known user’s display name. If there’s no unique match, the bot does **not** credit anyone — that person should post or `/add` themselves.
 
 “Today” / week / month use `TZ_NAME` (default Los Angeles).
 
