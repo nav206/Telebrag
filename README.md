@@ -2,7 +2,7 @@
 
 Telegram bot for daily game rankings — keep your groupchat competitive.
 
-Telebrag watches group messages for puzzle result snippets (Maptap, Wordle, …), records scores per chat / user / game / puzzle date, and serves leaderboards with `/today`, `/week`, `/month`, and `/streaks`.
+Telebrag watches group messages for puzzle result snippets (Maptap, Wordle, …), records scores per chat / user / game / puzzle date, and serves leaderboards with `/today`, `/yesterday`, `/week`, `/month`, and `/streaks`.
 
 Telebrag is here to make the fun competitive and the competitive more fun! The idea started as a scorekeeper and a leaderboard for my friends' groupchat of 4 friends, where we are chronically addicted to Maptap.
 
@@ -128,6 +128,7 @@ Wordle 1,234 3/6*
 | Command            | What it shows                                                                 |
 |--------------------|-------------------------------------------------------------------------------|
 | `/today` `/daily`  | Standings for today’s puzzle date (per game, each game’s ranking rules)       |
+| `/yesterday`       | Same as `/today`, for yesterday’s puzzle date (TZ_NAME)                       |
 | `/week`            | Mon–Sun week standings (Maptap: sum; Wordle: avg guesses)                     |
 | `/month`           | Current calendar month (same per-game rules)                                  |
 | `/streaks`         | Current and best daily streaks per user per game                              |

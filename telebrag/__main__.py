@@ -14,6 +14,7 @@ from telebrag.handlers import (
     streaks_command,
     today_command,
     week_command,
+    yesterday_command,
 )
 from telebrag.standings import resolve_zone
 
@@ -38,6 +39,7 @@ def main() -> None:
 
     app.add_handler(CommandHandler(["help", "start"], help_command))
     app.add_handler(CommandHandler(["today", "daily"], today_command))
+    app.add_handler(CommandHandler("yesterday", yesterday_command))
     app.add_handler(CommandHandler("week", week_command))
     app.add_handler(CommandHandler("month", month_command))
     app.add_handler(CommandHandler("streaks", streaks_command))

@@ -159,23 +159,45 @@ def format_streaks_board(
     return "\n".join(lines)
 
 
-def build_today_message(db: Database, chat_id: int, tz_name: str) -> str:
+def build_daily_message(
+    db: Database,
+    chat_id: int,
+    tz_name: str,
+    puzzle_date: date,
+    *,
+    label: str = "today",
+) -> str:
+    """Standings for a single puzzle date (shared by /today and /yesterday)."""
     today = today_in_tz(tz_name)
-    games = db.games_with_scores(chat_id, today)
+    games = db.games_with_scores(chat_id, puzzle_date)
     if not games:
-        return f"No scores for today ({today.isoformat()}) yet."
+        return f"No scores for {label} ({puzzle_date.isoformat()}) yet."
     blocks = []
     for game in games:
+        # Streak markers use the live calendar "today", same as /week and /month.
         streaks = current_streaks_for_game(db, chat_id, game, today)
         blocks.append(
             format_daily(
                 game,
-                today,
-                db.standings_daily(chat_id, game, today),
+                puzzle_date,
+                db.standings_daily(chat_id, game, puzzle_date),
                 streaks=streaks,
             )
         )
     return "\n\n".join(blocks)
+
+
+def build_today_message(db: Database, chat_id: int, tz_name: str) -> str:
+    return build_daily_message(
+        db, chat_id, tz_name, today_in_tz(tz_name), label="today"
+    )
+
+
+def build_yesterday_message(db: Database, chat_id: int, tz_name: str) -> str:
+    yesterday = today_in_tz(tz_name) - timedelta(days=1)
+    return build_daily_message(
+        db, chat_id, tz_name, yesterday, label="yesterday"
+    )
 
 
 def build_week_message(db: Database, chat_id: int, tz_name: str) -> str:
@@ -251,6 +273,7 @@ Post your game result in the chat and I'll record it automatically.
 
 Commands:
 /today or /daily — standings for today's puzzle date
+/yesterday — standings for yesterday's puzzle date
 /week — week standings (Mon–Sun)
 /month — calendar month standings
 /streaks — current and best daily streaks per game
