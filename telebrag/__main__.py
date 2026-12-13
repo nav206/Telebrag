@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import logging
 
-from telegram.ext import Application, CommandHandler, MessageHandler, filters
+from telegram.ext import (
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    MessageHandler,
+    filters,
+)
 
 from telebrag.config import load_config
 from telebrag.db import Database
@@ -10,8 +16,11 @@ from telebrag.handlers import (
     add_command,
     help_command,
     month_command,
+    on_document_message,
     on_error,
     on_text_message,
+    scrape_callback,
+    scrape_command,
     streaks_command,
     today_command,
     week_command,
@@ -37,6 +46,7 @@ def main() -> None:
     app.bot_data["db"] = db
     app.bot_data["tz_name"] = config.tz_name
     app.bot_data["confirm_mode"] = config.confirm_mode
+    app.bot_data["scrape_pending"] = {}
 
     app.add_handler(CommandHandler(["help", "start"], help_command))
     app.add_handler(CommandHandler(["today", "daily"], today_command))
@@ -45,6 +55,9 @@ def main() -> None:
     app.add_handler(CommandHandler("month", month_command))
     app.add_handler(CommandHandler("streaks", streaks_command))
     app.add_handler(CommandHandler("add", add_command))
+    app.add_handler(CommandHandler("scrape", scrape_command))
+    app.add_handler(CallbackQueryHandler(scrape_callback, pattern=r"^scrape:"))
+    app.add_handler(MessageHandler(filters.Document.ALL, on_document_message))
     app.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, on_text_message)
     )
@@ -56,7 +69,7 @@ def main() -> None:
         config.db_path,
         config.confirm_mode,
     )
-    app.run_polling(allowed_updates=["message"])
+    app.run_polling(allowed_updates=["message", "callback_query"])
 
 
 if __name__ == "__main__":

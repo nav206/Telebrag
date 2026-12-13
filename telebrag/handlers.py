@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from functools import wraps
 from typing import Awaitable, Callable
 
-from telegram import Message, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.constants import ChatMemberStatus, ChatType, ReactionEmoji
 from telegram.ext import ContextTypes
 
@@ -18,6 +18,16 @@ from telebrag.attribution import (
 )
 from telebrag.db import Database
 from telebrag.games import ParsedScore, try_parse
+from telebrag.scrape import (
+    MAX_EXPORT_BYTES,
+    SCRAPE_WINDOWS,
+    format_scrape_summary,
+    make_pending,
+    parse_export_json,
+    pending_is_valid,
+    pending_key,
+    process_export,
+)
 from telebrag.standings import (
     HELP_TEXT,
     build_month_message,
@@ -44,6 +54,10 @@ def _tz_name(context: ContextTypes.DEFAULT_TYPE) -> str:
 
 def _confirm_mode(context: ContextTypes.DEFAULT_TYPE) -> str:
     return context.application.bot_data.get("confirm_mode", "reaction")
+
+
+def _scrape_pending_store(context: ContextTypes.DEFAULT_TYPE) -> dict:
+    return context.application.bot_data.setdefault("scrape_pending", {})
 
 
 def _require_group(update: Update) -> bool:
@@ -130,6 +144,177 @@ async def streaks_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     chat_id = update.effective_chat.id  # type: ignore[union-attr]
     text = build_streaks_message(_db(context), chat_id, _tz_name(context))
     await update.message.reply_text(text)
+
+
+def _scrape_keyboard() -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton(label, callback_data=f"scrape:{key}")]
+        for key, (_hours, label) in SCRAPE_WINDOWS.items()
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+@_with_error_reply
+async def scrape_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.message
+    if not message or not _require_group(update):
+        if message:
+            await message.reply_text("Use /scrape in a group chat (admins only).")
+        return
+    user = update.effective_user
+    chat = update.effective_chat
+    if user is None or chat is None:
+        return
+    if not await _is_chat_admin(context, chat.id, user.id):
+        await message.reply_text(
+            "Only chat admins can run /scrape. Ask an admin if you need a backfill."
+        )
+        return
+    await message.reply_text(
+        "Import missed scores from a Telegram Desktop chat export.\n"
+        "Pick how far back to look:",
+        reply_markup=_scrape_keyboard(),
+    )
+
+
+@_with_error_reply
+async def scrape_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if query is None or query.data is None:
+        return
+    await query.answer()
+    if not query.data.startswith("scrape:"):
+        return
+    window_key = query.data.split(":", 1)[1]
+    if window_key not in SCRAPE_WINDOWS:
+        await query.edit_message_text("Unknown scrape window. Run /scrape again.")
+        return
+
+    user = update.effective_user
+    chat = update.effective_chat
+    if user is None or chat is None:
+        return
+    if chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
+        await query.edit_message_text("Start /scrape from the group chat.")
+        return
+    if not await _is_chat_admin(context, chat.id, user.id):
+        await query.edit_message_text(
+            "Only chat admins can run /scrape. Ask an admin if you need a backfill."
+        )
+        return
+
+    pending = make_pending(chat_id=chat.id, user_id=user.id, window_key=window_key)
+    store = _scrape_pending_store(context)
+    store[pending_key(user.id)] = pending
+
+    hours, label = SCRAPE_WINDOWS[window_key]
+    await query.edit_message_text(
+        f"Window: {label} ({hours}h), tied to this group.\n\n"
+        "Next steps (Telegram Desktop):\n"
+        "1. Open this chat → ⋮ → Export chat history\n"
+        "2. Format: JSON · Machine-readable\n"
+        "3. Uncheck photos/videos/files (no media)\n"
+        "4. Export, then upload result.json here "
+        "(or DM it to me privately)\n\n"
+        "Only you can complete this upload. Expires in 10 minutes."
+    )
+
+
+@_with_error_reply
+async def on_document_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.message
+    user = update.effective_user
+    chat = update.effective_chat
+    if not message or not message.document or user is None or chat is None:
+        return
+
+    store = _scrape_pending_store(context)
+    key = pending_key(user.id)
+    pending = store.get(key)
+    if pending is None:
+        return
+    if not pending_is_valid(pending):
+        store.pop(key, None)
+        await message.reply_text("Your /scrape session expired. Run /scrape again.")
+        return
+    if pending.user_id != user.id:
+        return
+
+    # Upload may be in the group or in a private DM; scores always land in pending.chat_id.
+    if chat.type in {ChatType.GROUP, ChatType.SUPERGROUP}:
+        if chat.id != pending.chat_id:
+            await message.reply_text(
+                "This /scrape session is for a different group. "
+                "Upload there, or DM the file to me."
+            )
+            return
+        if not await _is_chat_admin(context, chat.id, user.id):
+            await message.reply_text("Only the admin who started /scrape can upload the export.")
+            return
+    elif chat.type != ChatType.PRIVATE:
+        return
+    else:
+        # Private DM: confirm they still admin the target group.
+        if not await _is_chat_admin(context, pending.chat_id, user.id):
+            store.pop(key, None)
+            await message.reply_text(
+                "You're no longer an admin of that group. /scrape cancelled."
+            )
+            return
+
+    doc = message.document
+    if doc.file_size is not None and doc.file_size > MAX_EXPORT_BYTES:
+        await message.reply_text(
+            "That file is over Telegram's 20 MB bot download limit. "
+            "Export a shorter date range (no media) and try again."
+        )
+        return
+
+    await message.reply_text("Got it — downloading and scanning the export…")
+
+    try:
+        tg_file = await context.bot.get_file(doc.file_id)
+        raw = bytes(await tg_file.download_as_bytearray())
+    except Exception:
+        logger.exception("Failed to download scrape export")
+        await message.reply_text("Couldn't download that file. Try uploading again.")
+        return
+
+    if len(raw) > MAX_EXPORT_BYTES:
+        await message.reply_text(
+            "That file is over Telegram's 20 MB bot download limit. "
+            "Export a shorter date range (no media) and try again."
+        )
+        return
+
+    try:
+        export = parse_export_json(raw)
+    except ValueError as exc:
+        await message.reply_text(str(exc))
+        return
+
+    db = _db(context)
+    # Prefer live group title when uploading in-group; else leave None.
+    chat_title = chat.title if chat.type != ChatType.PRIVATE else None
+    result = process_export(
+        db,
+        chat_id=pending.chat_id,
+        chat_title=chat_title,
+        export=export,
+        window_hours=pending.window_hours,
+        window_label=pending.window_label,
+        tz_name=_tz_name(context),
+    )
+    store.pop(key, None)
+    logger.info(
+        "Scrape by user %s for chat %s: added=%s dupes=%s unmatched=%s",
+        user.id,
+        pending.chat_id,
+        result.added,
+        result.duplicates,
+        result.unmatched,
+    )
+    await message.reply_text(format_scrape_summary(result))
 
 
 async def _is_chat_admin(

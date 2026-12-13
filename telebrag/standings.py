@@ -293,12 +293,14 @@ Commands:
 /month — calendar month standings
 /streaks — current and best daily streaks per game
 /add — reply to a missed score to record it (poster or admin)
+/scrape — admin: import scores from a Telegram Desktop JSON export
 /help — this message
 
 Missed / forwarded scores:
 • Forward a score into the group — credited to the original author (not the forwarder).
 • Or reply to a score with /add (original poster or a chat admin).
 • Privacy-hidden forwards need a matching known display name; otherwise ask that person to post or /add.
+• Admins: /scrape → pick a time window → upload result.json (Export chat history, JSON, no media).
 
 Games supported: maptap, wordle, krillion
 

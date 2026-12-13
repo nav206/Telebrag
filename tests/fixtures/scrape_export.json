@@ -1,0 +1,115 @@
+{
+  "name": "Puzzle League",
+  "type": "private_supergroup",
+  "id": 5816139736,
+  "messages": [
+    {
+      "id": 1,
+      "type": "service",
+      "date": "2026-12-01T10:00:00",
+      "date_unixtime": "1796119200",
+      "actor": "System",
+      "actor_id": "user1",
+      "action": "create_group",
+      "title": "Puzzle League",
+      "text": ""
+    },
+    {
+      "id": 10,
+      "type": "message",
+      "date": "2026-12-01T12:00:00",
+      "date_unixtime": "1796126400",
+      "from": "Alice",
+      "from_id": "user1001",
+      "text": "www.maptap.gg December 1\n10✨ 20🏆 30😟 40😕 50👏\nFinal score: 150"
+    },
+    {
+      "id": 20,
+      "type": "message",
+      "date": "2026-12-12T18:00:00",
+      "date_unixtime": "1797098400",
+      "from": "Alice",
+      "from_id": "user1001",
+      "text": "www.maptap.gg December 12\n81✨ 92🏆 61😟 57😕 79👏\nFinal score: 703"
+    },
+    {
+      "id": 21,
+      "type": "message",
+      "date": "2026-12-12T18:05:00",
+      "date_unixtime": "1797098700",
+      "from": "Alice",
+      "from_id": "user1001",
+      "text": "www.maptap.gg December 12\n81✨ 92🏆 61😟 57😕 79👏\nFinal score: 703"
+    },
+    {
+      "id": 30,
+      "type": "message",
+      "date": "2026-12-12T19:00:00",
+      "date_unixtime": "1797102000",
+      "from": "Bob",
+      "from_id": "user1002",
+      "text": [
+        "Wordle ",
+        {"type": "bold", "text": "1,234"},
+        " 3/6*\n\n⬛🟨⬛⬛⬛\n🟨⬛🟩⬛⬛\n🟩🟩🟩🟩🟩"
+      ],
+      "text_entities": [
+        {"type": "plain", "text": "Wordle "},
+        {"type": "bold", "text": "1,234"},
+        {"type": "plain", "text": " 3/6*\n\n⬛🟨⬛⬛⬛\n🟨⬛🟩⬛⬛\n🟩🟩🟩🟩🟩"}
+      ]
+    },
+    {
+      "id": 40,
+      "type": "message",
+      "date": "2026-12-12T20:00:00",
+      "date_unixtime": "1797105600",
+      "from": "Carol",
+      "from_id": "user1003",
+      "forwarded_from": "Dave",
+      "forwarded_from_id": "user1004",
+      "text": "Krillion #148 🦐\n465\n\n🦑🏮🦑🦑🏮🏮🐟"
+    },
+    {
+      "id": 50,
+      "type": "message",
+      "date": "2026-12-12T21:00:00",
+      "date_unixtime": "1797109200",
+      "from": "Eve",
+      "from_id": "user1005",
+      "forwarded_from": "HiddenFriend",
+      "text": "www.maptap.gg December 12\n50✨ 50🏆 50😟 50😕 50👏\nFinal score: 250"
+    },
+    {
+      "id": 51,
+      "type": "message",
+      "date": "2026-12-12T21:30:00",
+      "date_unixtime": "1797111000",
+      "from": "Eve",
+      "from_id": "user1005",
+      "forwarded_from": "Mystery Player",
+      "text": "www.maptap.gg December 12\n60✨ 60🏆 60😟 60😕 60👏\nFinal score: 300"
+    },
+    {
+      "id": 60,
+      "type": "message",
+      "date": "2026-12-12T22:00:00",
+      "date_unixtime": "1797112800",
+      "from": "Alice",
+      "from_id": "user1001",
+      "text": "just chatting, not a score"
+    },
+    {
+      "id": 70,
+      "type": "message",
+      "date": "2026-12-13T01:00:00",
+      "date_unixtime": "1797123600",
+      "from": "Frank",
+      "from_id": "user1006",
+      "text": "",
+      "text_entities": [
+        {"type": "plain", "text": "www.maptap.gg December 12\n70✨ 70🏆 70😟 70😕 70👏\nFinal score: 350"}
+      ]
+    }
+  ]
+}

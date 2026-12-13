@@ -150,6 +150,7 @@ Krillion #148 🦐
 | `/month`           | Current calendar month (same per-game rules)                                  |
 | `/streaks`         | Current and best daily streaks per user per game                              |
 | `/add`             | Reply to a missed score to record it (original poster or chat admin)          |
+| `/scrape`          | **Admins only** — import missed scores from a Telegram Desktop JSON export    |
 | `/help`            | Command list                                                                  |
 
 ### Missed & forwarded scores
@@ -157,6 +158,17 @@ Krillion #148 🦐
 - **Forward** a score into the group: recorded for the **original author**, not the forwarder.
 - **`/add`**: reply to a score message (poster or admin). If that message is a forward, credit the forward’s original author.
 - Privacy-hidden forwards (name only): matched case-insensitively to a known user’s display name. If there’s no unique match, the bot does **not** credit anyone — that person should post or `/add` themselves.
+
+### `/scrape` (admin backfill)
+
+Telegram bots cannot read older group history, so admins can upload a Desktop export:
+
+1. In the group, run `/scrape` (admins only) and pick a window: Last 24 hours / 3 / 7 / 14 days.
+2. On **Telegram Desktop**: open the chat → **⋮** → **Export chat history**.
+3. Choose **JSON** (Machine-readable), **uncheck media** (photos/videos/files), export.
+4. Upload `result.json` in the group **or** DM it to the bot within **10 minutes** (only the admin who started `/scrape` can finish it).
+5. The bot filters messages by **message timestamp** in that window (`TZ_NAME` “now”), parses Maptap / Wordle / Krillion snippets, and credits `from_id` / `forwarded_from` / `forwarded_from_id` (never the importer). Puzzle dates still come from the score text. Duplicates keep the first recorded entry.
+6. Files over **20 MB** (Bot API download limit) or non-export JSON get a friendly error. You’ll get a summary of added vs duplicates vs unmatched authors.
 
 “Today” / week / month use `TZ_NAME` (default Los Angeles).
 
@@ -175,6 +187,7 @@ telebrag/
   handlers.py        # Telegram command + message handlers
   standings.py       # date windows + formatting
   streaks.py         # consecutive-day streak math
+  scrape.py          # Telegram Desktop JSON export import (/scrape)
   __main__.py        # entrypoint
   games/
     base.py          # ParsedScore + ScoreParser protocol
@@ -187,7 +200,10 @@ tests/
   test_maptap.py
   test_wordle.py
   test_krillion.py
+  test_scrape.py
   test_db.py
+  fixtures/
+    scrape_export.json
 ```
 
 Adding a game later: one new file under `games/`, register it in `registry.py`, add `StandingsRules` in `rules.py`. Stats / achievements / “wrapped” can hang off stored details and the scores table without schema churn.
