@@ -47,6 +47,15 @@ def _format_score(game: str, score: int, details: dict | None = None) -> str:
         hard = "*" if details.get("hard_mode") else ""
         guesses = details.get("guesses", score)
         return f"{guesses}/6{hard}"
+    if game == "factmap":
+        hints = details.get("hints")
+        title = details.get("title")
+        bit = str(score)
+        if hints is not None:
+            bit += f" 💡{hints}"
+        if title:
+            bit += f" {title}"
+        return bit
     return str(score)
 
 
@@ -136,6 +145,20 @@ def _maptap_extras(scores: list[tuple[date, int, dict]]) -> list[str]:
     return [f"Avg: {avg:.1f} · career total {total}"]
 
 
+def _factmap_extras(scores: list[tuple[date, int, dict]]) -> list[str]:
+    avg = sum(s for _d, s, _det in scores) / len(scores)
+    total = sum(s for _d, s, _det in scores)
+    hints = sum(int(det.get("hints") or 0) for _d, _s, det in scores)
+    titles = Counter(
+        str(det.get("title")) for _d, _s, det in scores if det.get("title")
+    )
+    lines = [f"Avg: {avg:.1f} · career total {total} · hints {hints}"]
+    if titles:
+        bits = [f"{name}×{n}" for name, n in titles.most_common()]
+        lines.append("Ranks: " + " · ".join(bits))
+    return lines
+
+
 def _game_section(
     db: Database,
     chat_id: int,
@@ -165,6 +188,8 @@ def _game_section(
         lines.extend(_wordle_extras(scores))
     elif game == "krillion":
         lines.extend(_krillion_extras(scores))
+    elif game == "factmap":
+        lines.extend(_factmap_extras(scores))
     else:
         lines.extend(_maptap_extras(scores))
     return "\n".join(lines)

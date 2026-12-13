@@ -27,6 +27,8 @@ class StandingsRules:
     tile_tiebreakers: bool = False
     # When True, break ties by rarity_score DESC (Krillion icon rarity sum).
     rarity_tiebreakers: bool = False
+    # When True, break ties by hints ASC (FactMap: fewer 💡 wins).
+    hint_tiebreakers: bool = False
     # When True, at equal final_score prefer hard_mode solves (not failures).
     hard_mode_daily_tiebreak: bool = False
     # If set, period averages use effective guesses (hard solve = score - bonus).
@@ -56,10 +58,18 @@ KRILLION_RULES = StandingsRules(
     rarity_tiebreakers=True,
 )
 
+FACTMAP_RULES = StandingsRules(
+    daily_direction=SortDirection.DESC,
+    period_metric="sum",
+    period_direction=SortDirection.DESC,
+    hint_tiebreakers=True,
+)
+
 _RULES: dict[str, StandingsRules] = {
     "maptap": MAPTAP_RULES,
     "wordle": WORDLE_RULES,
     "krillion": KRILLION_RULES,
+    "factmap": FACTMAP_RULES,
 }
 
 

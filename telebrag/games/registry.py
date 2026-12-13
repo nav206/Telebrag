@@ -3,9 +3,11 @@ from __future__ import annotations
 from datetime import datetime
 
 from telebrag.games.base import ParsedScore, ScoreParser
+from telebrag.games.factmap import parser as factmap_parser
 from telebrag.games.krillion import parser as krillion_parser
 from telebrag.games.maptap import parser as maptap_parser
 from telebrag.games.rules import (
+    FACTMAP_RULES,
     KRILLION_RULES,
     MAPTAP_RULES,
     WORDLE_RULES,
@@ -19,11 +21,13 @@ _PARSERS: dict[str, ScoreParser] = {
     maptap_parser.game_name: maptap_parser,
     wordle_parser.game_name: wordle_parser,
     krillion_parser.game_name: krillion_parser,
+    factmap_parser.game_name: factmap_parser,
 }
 
 register_rules(maptap_parser.game_name, MAPTAP_RULES)
 register_rules(wordle_parser.game_name, WORDLE_RULES)
 register_rules(krillion_parser.game_name, KRILLION_RULES)
+register_rules(factmap_parser.game_name, FACTMAP_RULES)
 
 
 def register(parser: ScoreParser, rules: StandingsRules | None = None) -> None:

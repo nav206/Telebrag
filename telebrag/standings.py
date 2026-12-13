@@ -74,6 +74,17 @@ def _krillion_suffix(row: StandingRow) -> str:
     return ""
 
 
+def _factmap_suffix(row: StandingRow) -> str:
+    details = row.details or {}
+    bits: list[str] = []
+    title = details.get("title")
+    if title:
+        bits.append(str(title))
+    hints = details.get("hints", row.hints)
+    bits.append(f"💡{hints}")
+    return " · " + " · ".join(bits) if bits else ""
+
+
 def current_streaks_for_game(
     db: Database,
     chat_id: int,
@@ -109,6 +120,9 @@ def format_daily(
         elif game == "krillion":
             line = f"{prefix} {name} — {row.total_score}"
             line += _krillion_suffix(row)
+        elif game == "factmap":
+            line = f"{prefix} {name} — {row.total_score}"
+            line += _factmap_suffix(row)
         else:
             line = f"{prefix} {name} — {row.total_score}"
             if rules.tile_tiebreakers:
@@ -151,6 +165,8 @@ def format_period(
             line += _tiles_suffix(row)
         elif rules.rarity_tiebreakers and row.rarity_score:
             line += f" · rarity {row.rarity_score}"
+        elif rules.hint_tiebreakers:
+            line += f" · 💡{row.hints}"
         lines.append(line)
     return "\n".join(lines)
 
@@ -303,15 +319,16 @@ Missed / forwarded scores:
 • Privacy-hidden forwards need a matching known display name; otherwise ask that person to post or /add.
 • Admins: /scrape → pick a time window → upload result.json (Export chat history, JSON, no media).
 
-Games supported: maptap, wordle, krillion
+Games supported: maptap, wordle, krillion, factmap
 
 Ranking:
 • Maptap — higher final score is better; week/month = sum of dailies
 • Wordle — fewer guesses is better; at equal guesses hard mode (*) ranks above normal, then greens/yellows. X/6 ranks last (counts as 7, no hard bonus). Week/month = avg effective guesses (hard solve = guesses − 0.5), lower better; ties by greens then yellows.
 • Krillion — higher total is better; at equal totals, higher rarity_score wins (sum of icon rarity ranks). Week/month = sum of dailies; ties by rarity then days played.
+• FactMap — higher total is better; at equal totals, fewer 💡 hints wins. Week/month = sum of dailies; ties by fewer hints then days played.
 
 Streaks:
-• Per game (Maptap, Wordle, and Krillion counted separately).
+• Per game (Maptap, Wordle, Krillion, and FactMap counted separately).
 • Consecutive puzzle days in TZ_NAME; still alive if you played today or yesterday.
 • Standings show 🔥N next to a name when current streak is 2+.
 

@@ -87,7 +87,7 @@ Foreground alternative: activate `.venv` and run `python -m telebrag` (stops whe
   - Stores the ranking score, game-specific details, message id, and raw text
   - Confirms with a 👍 reaction (or a short reply)
 - **One score per user per game per puzzle date per chat.** Duplicates keep the first post; the bot replies that it was already recorded.
-- Ranking direction is **per game** (see below): Maptap and Krillion are higher-is-better; Wordle is lower-is-better.
+- Ranking direction is **per game** (see below): Maptap, Krillion, and FactMap are higher-is-better; Wordle is lower-is-better.
 
 ### Supported games & ranking
 
@@ -96,6 +96,7 @@ Foreground alternative: activate `.venv` and run `python -m telebrag` (stops whe
 | **Maptap** | Higher final score wins | Sum of daily finals (higher better); show days + average |
 | **Wordle** | Fewer guesses wins; at equal guesses a hard-mode `*` solve ranks above a normal solve, then more greens, then more yellows. `X/6` ranks below every solve (no hard-mode boost on fails; ties among fails: greens, then yellows) | Average of **effective** guesses (hard solve = guesses − `WORDLE_HARD_MODE_BONUS` default **0.5**; fail = **7** with no bonus), lower better. Display shows raw total guesses, days played, 🔒 hard-day count, and the bonus-adjusted average; ties → total greens, then yellows |
 | **Krillion** | Higher dive total wins; at equal totals, higher `rarity_score` (sum of icon rarity ranks) wins | Sum of daily totals (higher better); ties → rarity sum, then days played |
+| **FactMap** | Higher total wins; at equal totals, fewer 💡 hints wins | Sum of daily totals; ties → fewer hints, then days played |
 
 ### Maptap format
 
@@ -142,13 +143,34 @@ Krillion #148 🦐
 - Seven prompt icons after the total. Ranking score = the total (higher better). Tie-break = `rarity_score`, the sum of ranks from `KRILLION_RARITY_RANK` in `telebrag/games/krillion.py` (miss → plankton → … → One in a Krillion).
 - Official daily reset is midnight America/New_York; Telebrag “today” / streaks still use `TZ_NAME` like the other games.
 
+### FactMap format
+
+Typical share text ([factmap.world](https://www.factmap.world/)):
+
+```
+FactMap · Nov 17, 2026 🌍
+
+🟡 635 💡
+🟠 545 💡
+🟢 955
+🟡 809
+🔴 0 💡
+
+2,944 / 5,000 · Explorer
+www.factmap.world/
+```
+
+- Header: `FactMap` + month day year (optional comma / separator / trailing emoji). Puzzle date comes from the header.
+- Five round lines (color + score + optional 💡). Ranking score = the `total / 5,000` line (commas OK); round sum is stored for diagnostics but the total line is trusted. Rank title (e.g. Explorer) is kept when present.
+- Tie-break: fewer hints wins. URL line optional; surrounding/forwarded text ignored.
+
 ### Commands (group chats)
 
 | Command            | What it shows                                                                 |
 |--------------------|-------------------------------------------------------------------------------|
 | `/today` `/daily`  | Standings for today’s puzzle date (per game, each game’s ranking rules)       |
 | `/yesterday`       | Same as `/today`, for yesterday’s puzzle date (TZ_NAME)                       |
-| `/week`            | Mon–Sun week standings (Maptap/Krillion: sum; Wordle: avg guesses)            |
+| `/week`            | Mon–Sun week standings (Maptap/Krillion/FactMap: sum; Wordle: avg guesses)    |
 | `/month`           | Current calendar month (same per-game rules)                                  |
 | `/streaks`         | Current and best daily streaks per user per game                              |
 | `/reportcard`      | Player report card — `/reportcard @user`, reply to someone, or bare for yourself |
@@ -174,7 +196,7 @@ Shows a compact card for a player in this chat:
 
 - **Who:** `/reportcard @username`, a text-mention, reply to their message with `/reportcard`, or `/reportcard` alone for your own card. Username match is case-insensitive against stored usernames (falls back to display name).
 - **Overall:** current/best streak across *any* game on a calendar day (same alive-through-yesterday rule as `/streaks`), plus days played.
-- **Per game:** games played, recent scores (~8), best/worst with dates (Maptap/Krillion higher-better; Wordle fewer guesses better, `X/6` worst), averages, per-game streaks, Wordle guess distribution / hard-mode / success rate, Krillion rare+ answer counts, and first-place days when computable.
+- **Per game:** games played, recent scores (~8), best/worst with dates (Maptap/Krillion/FactMap higher-better; Wordle fewer guesses better, `X/6` worst), averages, per-game streaks, Wordle guess distribution / hard-mode / success rate, Krillion rare+ answer counts, FactMap hint totals / rank titles, and first-place days when computable.
 
 ### Missed & forwarded scores
 
@@ -190,14 +212,14 @@ Telegram bots cannot read older group history, so admins can upload a Desktop ex
 2. On **Telegram Desktop**: open the chat → **⋮** → **Export chat history**.
 3. Choose **JSON** (Machine-readable), **uncheck media** (photos/videos/files), export.
 4. Upload `result.json` in the group **or** DM it to the bot within **10 minutes** (only the admin who started `/scrape` can finish it).
-5. The bot filters messages by **message timestamp** in that window (`TZ_NAME` “now”), parses Maptap / Wordle / Krillion snippets, and credits `from_id` / `forwarded_from` / `forwarded_from_id` (never the importer). Puzzle dates still come from the score text. Duplicates keep the first recorded entry.
+5. The bot filters messages by **message timestamp** in that window (`TZ_NAME` “now”), parses registered game snippets (Maptap / Wordle / Krillion / FactMap / …), and credits `from_id` / `forwarded_from` / `forwarded_from_id` (never the importer). Puzzle dates still come from the score text. Duplicates keep the first recorded entry.
 6. Files over **20 MB** (Bot API download limit) or non-export JSON get a friendly error. You’ll get a summary of added vs duplicates vs unmatched authors.
 
 “Today” / week / month use `TZ_NAME` (default Los Angeles).
 
 ### Streaks
 
-- Tracked **per game** (Maptap, Wordle, and Krillion separately) using consecutive **puzzle dates**.
+- Tracked **per game** (Maptap, Wordle, Krillion, and FactMap separately) using consecutive **puzzle dates**.
 - A streak stays alive if the latest play is **today or yesterday** in `TZ_NAME`; missing a full day resets the current streak to 0.
 - `/streaks` shows current and best; `/today`, `/week`, and `/month` show `🔥N` beside a name when current streak is 2+.
 
@@ -221,10 +243,12 @@ telebrag/
     maptap.py        # Maptap parser
     wordle.py        # Wordle parser
     krillion.py      # Krillion parser
+    factmap.py       # FactMap parser
 tests/
   test_maptap.py
   test_wordle.py
   test_krillion.py
+  test_factmap.py
   test_scrape.py
   test_reportcard.py
   test_recap.py

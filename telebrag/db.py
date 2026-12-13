@@ -67,6 +67,7 @@ class StandingRow:
     greens: int = 0
     yellows: int = 0
     rarity_score: int = 0
+    hints: int = 0
     hard_mode_count: int = 0
     details: dict | None = None
 
@@ -194,6 +195,7 @@ class Database:
                     COALESCE(CAST(json_extract(s.details_json, '$.greens') AS INTEGER), 0) AS greens,
                     COALESCE(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER), 0) AS yellows,
                     COALESCE(CAST(json_extract(s.details_json, '$.rarity_score') AS INTEGER), 0) AS rarity_score,
+                    COALESCE(CAST(json_extract(s.details_json, '$.hints') AS INTEGER), 0) AS hints,
                     s.details_json
                 FROM scores s
                 JOIN users u ON u.user_id = s.user_id
@@ -228,6 +230,7 @@ class Database:
                     COALESCE(SUM(CAST(json_extract(s.details_json, '$.greens') AS INTEGER)), 0) AS greens,
                     COALESCE(SUM(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER)), 0) AS yellows,
                     COALESCE(SUM(CAST(json_extract(s.details_json, '$.rarity_score') AS INTEGER)), 0) AS rarity_score,
+                    COALESCE(SUM(CAST(json_extract(s.details_json, '$.hints') AS INTEGER)), 0) AS hints,
                     COALESCE(SUM(CASE WHEN {_HARD_SOLVE} THEN 1 ELSE 0 END), 0) AS hard_mode_count
                 FROM scores s
                 JOIN users u ON u.user_id = s.user_id
@@ -551,6 +554,10 @@ def _daily_order_sql(rules: StandingsRules) -> str:
         parts.append(
             "COALESCE(CAST(json_extract(s.details_json, '$.rarity_score') AS INTEGER), 0) DESC"
         )
+    if rules.hint_tiebreakers:
+        parts.append(
+            "COALESCE(CAST(json_extract(s.details_json, '$.hints') AS INTEGER), 0) ASC"
+        )
     parts.append("s.created_at ASC")
     return ", ".join(parts)
 
@@ -576,6 +583,9 @@ def _period_order_sql(rules: StandingsRules) -> str:
         parts.append("yellows DESC")
     elif rules.rarity_tiebreakers:
         parts.append("rarity_score DESC")
+        parts.append("days_played DESC")
+    elif rules.hint_tiebreakers:
+        parts.append("hints ASC")
         parts.append("days_played DESC")
     elif rules.period_metric == "sum":
         parts.append("days_played DESC")
@@ -604,6 +614,7 @@ def _row_to_standing(row: sqlite3.Row, include_details: bool = False) -> Standin
             if "rarity_score" in keys and row["rarity_score"] is not None
             else 0
         ),
+        hints=int(row["hints"]) if "hints" in keys and row["hints"] is not None else 0,
         hard_mode_count=(
             int(row["hard_mode_count"])
             if "hard_mode_count" in keys and row["hard_mode_count"] is not None
