@@ -85,7 +85,7 @@ Foreground alternative: activate `.venv` and run `python -m telebrag` (stops whe
   - Stores the ranking score, game-specific details, message id, and raw text
   - Confirms with a 👍 reaction (or a short reply)
 - **One score per user per game per puzzle date per chat.** Duplicates keep the first post; the bot replies that it was already recorded.
-- Ranking direction is **per game** (see below): Maptap is higher-is-better; Wordle is lower-is-better.
+- Ranking direction is **per game** (see below): Maptap and Krillion are higher-is-better; Wordle is lower-is-better.
 
 ### Supported games & ranking
 
@@ -93,6 +93,7 @@ Foreground alternative: activate `.venv` and run `python -m telebrag` (stops whe
 |------|---------------|--------------|
 | **Maptap** | Higher final score wins | Sum of daily finals (higher better); show days + average |
 | **Wordle** | Fewer guesses wins; at equal guesses a hard-mode `*` solve ranks above a normal solve, then more greens, then more yellows. `X/6` ranks below every solve (no hard-mode boost on fails; ties among fails: greens, then yellows) | Average of **effective** guesses (hard solve = guesses − `WORDLE_HARD_MODE_BONUS` default **0.5**; fail = **7** with no bonus), lower better. Display shows raw total guesses, days played, 🔒 hard-day count, and the bonus-adjusted average; ties → total greens, then yellows |
+| **Krillion** | Higher dive total wins; at equal totals, higher `rarity_score` (sum of icon rarity ranks) wins | Sum of daily totals (higher better); ties → rarity sum, then days played |
 
 ### Maptap format
 
@@ -123,13 +124,29 @@ Wordle 1,234 3/6*
 - Grid accepts dark/light and colorblind squares (⬛⬜ / 🟨🟦 / 🟩🟧). Row count must match guesses (`X` → 6 rows).
 - Stored details include hard mode, greens/yellows, and grid rows. Ranking uses guesses (fail → 7); hard mode is a daily tie-break and a 0.5 effective-guess bonus on week/month averages (see table above).
 
+### Krillion format
+
+Typical share text ([krillion.io](https://krillion.io)):
+
+```
+Krillion #148 🦐
+465
+
+🦑🏮🦑🦑🏮🏮🐟
+```
+
+- Header: `Krillion #<n>` (optional `#`, surrounding emoji/text ignored). Unlimited `∞` shares are not ranked.
+- Puzzle date = Krillion epoch **2026-07-16** (dive #1) + *(n − 1)* days (e.g. #148 → 2026-12-10). Sources: [Krillion glossary](https://krillion.wiki/guides/krillion-glossary), [archive by date](https://krillion.run/archive/).
+- Seven prompt icons after the total. Ranking score = the total (higher better). Tie-break = `rarity_score`, the sum of ranks from `KRILLION_RARITY_RANK` in `telebrag/games/krillion.py` (miss → plankton → … → One in a Krillion).
+- Official daily reset is midnight America/New_York; Telebrag “today” / streaks still use `TZ_NAME` like the other games.
+
 ### Commands (group chats)
 
 | Command            | What it shows                                                                 |
 |--------------------|-------------------------------------------------------------------------------|
 | `/today` `/daily`  | Standings for today’s puzzle date (per game, each game’s ranking rules)       |
 | `/yesterday`       | Same as `/today`, for yesterday’s puzzle date (TZ_NAME)                       |
-| `/week`            | Mon–Sun week standings (Maptap: sum; Wordle: avg guesses)                     |
+| `/week`            | Mon–Sun week standings (Maptap/Krillion: sum; Wordle: avg guesses)            |
 | `/month`           | Current calendar month (same per-game rules)                                  |
 | `/streaks`         | Current and best daily streaks per user per game                              |
 | `/add`             | Reply to a missed score to record it (original poster or chat admin)          |
@@ -145,7 +162,7 @@ Wordle 1,234 3/6*
 
 ### Streaks
 
-- Tracked **per game** (Maptap and Wordle separately) using consecutive **puzzle dates**.
+- Tracked **per game** (Maptap, Wordle, and Krillion separately) using consecutive **puzzle dates**.
 - A streak stays alive if the latest play is **today or yesterday** in `TZ_NAME`; missing a full day resets the current streak to 0.
 - `/streaks` shows current and best; `/today`, `/week`, and `/month` show `🔥N` beside a name when current streak is 2+.
 
@@ -165,9 +182,11 @@ telebrag/
     registry.py      # try_parse() across registered games
     maptap.py        # Maptap parser
     wordle.py        # Wordle parser
+    krillion.py      # Krillion parser
 tests/
   test_maptap.py
   test_wordle.py
+  test_krillion.py
   test_db.py
 ```
 
@@ -183,7 +202,7 @@ Possible future directions: Slack and Discord support.
 pytest -q
 ```
 
-Covered: Maptap + Wordle parsing (variants, surrounding text, non-matches, date inference) and DB standings (daily / weekly / monthly, duplicates, Wordle tie-breakers).
+Covered: Maptap + Wordle + Krillion parsing (variants, surrounding text, non-matches, date mapping) and DB standings (daily / weekly / monthly, duplicates, Wordle / Krillion tie-breakers).
 
 **Not tested:** live Telegram API (needs a real `BOT_TOKEN` and a group). Run the bot locally with your token to verify reactions / commands in chat.
 

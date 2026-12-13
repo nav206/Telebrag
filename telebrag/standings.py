@@ -64,6 +64,16 @@ def _tiles_suffix(row: StandingRow) -> str:
     return f" · 🟩{row.greens} 🟨{row.yellows}"
 
 
+def _krillion_suffix(row: StandingRow) -> str:
+    details = row.details or {}
+    icons = details.get("icons")
+    if icons:
+        return f" · {''.join(icons)}"
+    if row.rarity_score:
+        return f" · rarity {row.rarity_score}"
+    return ""
+
+
 def current_streaks_for_game(
     db: Database,
     chat_id: int,
@@ -96,6 +106,9 @@ def format_daily(
         if game == "wordle":
             line = f"{prefix} {name} — {_wordle_guess_label(row)}"
             line += _tiles_suffix(row)
+        elif game == "krillion":
+            line = f"{prefix} {name} — {row.total_score}"
+            line += _krillion_suffix(row)
         else:
             line = f"{prefix} {name} — {row.total_score}"
             if rules.tile_tiebreakers:
@@ -136,6 +149,8 @@ def format_period(
             )
         if rules.tile_tiebreakers:
             line += _tiles_suffix(row)
+        elif rules.rarity_tiebreakers and row.rarity_score:
+            line += f" · rarity {row.rarity_score}"
         lines.append(line)
     return "\n".join(lines)
 
@@ -285,14 +300,15 @@ Missed / forwarded scores:
 • Or reply to a score with /add (original poster or a chat admin).
 • Privacy-hidden forwards need a matching known display name; otherwise ask that person to post or /add.
 
-Games supported: maptap, wordle
+Games supported: maptap, wordle, krillion
 
 Ranking:
 • Maptap — higher final score is better; week/month = sum of dailies
 • Wordle — fewer guesses is better; at equal guesses hard mode (*) ranks above normal, then greens/yellows. X/6 ranks last (counts as 7, no hard bonus). Week/month = avg effective guesses (hard solve = guesses − 0.5), lower better; ties by greens then yellows.
+• Krillion — higher total is better; at equal totals, higher rarity_score wins (sum of icon rarity ranks). Week/month = sum of dailies; ties by rarity then days played.
 
 Streaks:
-• Per game (Maptap and Wordle counted separately).
+• Per game (Maptap, Wordle, and Krillion counted separately).
 • Consecutive puzzle days in TZ_NAME; still alive if you played today or yesterday.
 • Standings show 🔥N next to a name when current streak is 2+.
 

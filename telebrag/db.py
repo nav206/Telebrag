@@ -58,6 +58,7 @@ class StandingRow:
     average: float
     greens: int = 0
     yellows: int = 0
+    rarity_score: int = 0
     hard_mode_count: int = 0
     details: dict | None = None
 
@@ -184,6 +185,7 @@ class Database:
                     CAST(s.final_score AS REAL) AS average,
                     COALESCE(CAST(json_extract(s.details_json, '$.greens') AS INTEGER), 0) AS greens,
                     COALESCE(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER), 0) AS yellows,
+                    COALESCE(CAST(json_extract(s.details_json, '$.rarity_score') AS INTEGER), 0) AS rarity_score,
                     s.details_json
                 FROM scores s
                 JOIN users u ON u.user_id = s.user_id
@@ -217,6 +219,7 @@ class Database:
                     {average_expr} AS average,
                     COALESCE(SUM(CAST(json_extract(s.details_json, '$.greens') AS INTEGER)), 0) AS greens,
                     COALESCE(SUM(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER)), 0) AS yellows,
+                    COALESCE(SUM(CAST(json_extract(s.details_json, '$.rarity_score') AS INTEGER)), 0) AS rarity_score,
                     COALESCE(SUM(CASE WHEN {_HARD_SOLVE} THEN 1 ELSE 0 END), 0) AS hard_mode_count
                 FROM scores s
                 JOIN users u ON u.user_id = s.user_id
@@ -338,6 +341,10 @@ def _daily_order_sql(rules: StandingsRules) -> str:
         parts.append(
             "COALESCE(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER), 0) DESC"
         )
+    if rules.rarity_tiebreakers:
+        parts.append(
+            "COALESCE(CAST(json_extract(s.details_json, '$.rarity_score') AS INTEGER), 0) DESC"
+        )
     parts.append("s.created_at ASC")
     return ", ".join(parts)
 
@@ -361,6 +368,9 @@ def _period_order_sql(rules: StandingsRules) -> str:
     if rules.tile_tiebreakers:
         parts.append("greens DESC")
         parts.append("yellows DESC")
+    elif rules.rarity_tiebreakers:
+        parts.append("rarity_score DESC")
+        parts.append("days_played DESC")
     elif rules.period_metric == "sum":
         parts.append("days_played DESC")
         parts.append("average DESC")
@@ -383,6 +393,11 @@ def _row_to_standing(row: sqlite3.Row, include_details: bool = False) -> Standin
         average=float(row["average"]),
         greens=int(row["greens"]) if "greens" in keys and row["greens"] is not None else 0,
         yellows=int(row["yellows"]) if "yellows" in keys and row["yellows"] is not None else 0,
+        rarity_score=(
+            int(row["rarity_score"])
+            if "rarity_score" in keys and row["rarity_score"] is not None
+            else 0
+        ),
         hard_mode_count=(
             int(row["hard_mode_count"])
             if "hard_mode_count" in keys and row["hard_mode_count"] is not None
