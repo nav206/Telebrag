@@ -43,10 +43,12 @@ Telebrag is here to make the fun competitive and the competitive more fun! The i
 
    | Variable       | Default               | Meaning                                      |
    |----------------|-----------------------|----------------------------------------------|
-   | `BOT_TOKEN`    | *(required)*          | Telegram bot token                           |
-   | `TZ_NAME`      | `America/Los_Angeles` | Timezone for “today” / week / month bounds   |
-   | `DB_PATH`      | `telebrag.db`         | SQLite file path                             |
-   | `CONFIRM_MODE` | `reaction`            | `reaction` (👍) or `reply` when a score lands |
+   | `BOT_TOKEN`     | *(required)*          | Telegram bot token                           |
+   | `TZ_NAME`       | `America/Los_Angeles` | Timezone for “today” / week / month bounds   |
+   | `DB_PATH`       | `telebrag.db`         | SQLite file path                             |
+   | `CONFIRM_MODE`  | `reaction`            | `reaction` (👍) or `reply` when a score lands |
+   | `RECAP_HOUR`    | `20`                  | Local hour (0–23) to post the monthly recap  |
+   | `RECAP_MINUTE`  | `0`                   | Local minute (0–59) for the monthly recap    |
 
 5. **Add the bot** to your group and (recommended) grant it permission to react to messages if you use `CONFIRM_MODE=reaction`.
 
@@ -154,6 +156,18 @@ Krillion #148 🦐
 | `/scrape`          | **Admins only** — import missed scores from a Telegram Desktop JSON export    |
 | `/help`            | Command list                                                                  |
 
+### Monthly “Telebrag rights” recap
+
+On the **final day of each month** at `RECAP_HOUR`:`RECAP_MINUTE` in `TZ_NAME` (default 8:00 PM America/Los_Angeles), the bot posts a recap headed **Telebrag rights** to each known group:
+
+- who played the most games this month
+- who had the longest streak (best consecutive days reached during the month)
+- who is on top / at the bottom of each game’s month leaderboard (same ranking rules as `/month`; co-leaders listed on ties)
+
+Closes with: `good luck next month! Let the games continue :)`
+
+If nobody played, it skips posting (and records the month so it won’t retry). A SQLite `monthly_recaps` marker prevents duplicates across restarts; if the bot was down at the scheduled time but it’s still the final day, it posts on startup / the next scheduler tick. Admins can preview with `/recap` (not listed in `/help`; does not mark as posted).
+
 ### `/reportcard`
 
 Shows a compact card for a player in this chat:
@@ -198,6 +212,7 @@ telebrag/
   streaks.py         # consecutive-day streak math
   scrape.py          # Telegram Desktop JSON export import (/scrape)
   reportcard.py      # /reportcard formatting
+  recap.py           # monthly "Telebrag rights" recap + scheduler
   __main__.py        # entrypoint
   games/
     base.py          # ParsedScore + ScoreParser protocol
@@ -212,6 +227,7 @@ tests/
   test_krillion.py
   test_scrape.py
   test_reportcard.py
+  test_recap.py
   test_db.py
   fixtures/
     scrape_export.json

@@ -19,6 +19,7 @@ from telebrag.handlers import (
     on_document_message,
     on_error,
     on_text_message,
+    recap_command,
     reportcard_command,
     scrape_callback,
     scrape_command,
@@ -27,6 +28,7 @@ from telebrag.handlers import (
     week_command,
     yesterday_command,
 )
+from telebrag.recap import start_recap_scheduler
 from telebrag.standings import resolve_zone
 
 
@@ -43,11 +45,18 @@ def main() -> None:
     resolve_zone(config.tz_name)
     db = Database(config.db_path)
 
-    app = Application.builder().token(config.bot_token).build()
+    app = (
+        Application.builder()
+        .token(config.bot_token)
+        .post_init(start_recap_scheduler)
+        .build()
+    )
     app.bot_data["db"] = db
     app.bot_data["tz_name"] = config.tz_name
     app.bot_data["confirm_mode"] = config.confirm_mode
     app.bot_data["scrape_pending"] = {}
+    app.bot_data["recap_hour"] = config.recap_hour
+    app.bot_data["recap_minute"] = config.recap_minute
 
     app.add_handler(CommandHandler(["help", "start"], help_command))
     app.add_handler(CommandHandler(["today", "daily"], today_command))
@@ -58,6 +67,7 @@ def main() -> None:
     app.add_handler(CommandHandler("reportcard", reportcard_command))
     app.add_handler(CommandHandler("add", add_command))
     app.add_handler(CommandHandler("scrape", scrape_command))
+    app.add_handler(CommandHandler("recap", recap_command))
     app.add_handler(CallbackQueryHandler(scrape_callback, pattern=r"^scrape:"))
     app.add_handler(MessageHandler(filters.Document.ALL, on_document_message))
     app.add_handler(
@@ -66,10 +76,12 @@ def main() -> None:
     app.add_error_handler(on_error)
 
     logging.getLogger(__name__).info(
-        "Starting Telebrag (tz=%s, db=%s, confirm=%s)",
+        "Starting Telebrag (tz=%s, db=%s, confirm=%s, recap=%02d:%02d)",
         config.tz_name,
         config.db_path,
         config.confirm_mode,
+        config.recap_hour,
+        config.recap_minute,
     )
     app.run_polling(allowed_updates=["message", "callback_query"])
 

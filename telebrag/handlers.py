@@ -18,6 +18,7 @@ from telebrag.attribution import (
 )
 from telebrag.db import Database
 from telebrag.games import ParsedScore, try_parse
+from telebrag.recap import build_monthly_recap
 from telebrag.reportcard import build_report_card, resolve_report_target
 from telebrag.scrape import (
     MAX_EXPORT_BYTES,
@@ -238,6 +239,27 @@ async def reportcard_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     card = build_report_card(db, chat.id, player, _tz_name(context))
     await message.reply_text(card)
+
+
+@_with_error_reply
+async def recap_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Admin-only preview of the monthly 'Telebrag rights' recap (does not mark posted)."""
+    message = update.message
+    if not message or not _require_group(update):
+        if message:
+            await message.reply_text("Use /recap in a group chat (admins only).")
+        return
+    user = update.effective_user
+    chat = update.effective_chat
+    if user is None or chat is None:
+        return
+    if not await _is_chat_admin(context, chat.id, user.id):
+        await message.reply_text("Only chat admins can preview /recap.")
+        return
+    text = build_monthly_recap(
+        _db(context), chat.id, tz_name=_tz_name(context)
+    )
+    await message.reply_text(text)
 
 
 @_with_error_reply

@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS scores (
 
 CREATE INDEX IF NOT EXISTS idx_scores_chat_game_date
     ON scores (chat_id, game, puzzle_date);
+
+CREATE TABLE IF NOT EXISTS monthly_recaps (
+    chat_id     INTEGER NOT NULL,
+    year_month  TEXT NOT NULL,  -- YYYY-MM in TZ_NAME
+    posted_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (chat_id, year_month),
+    FOREIGN KEY (chat_id) REFERENCES chats(chat_id)
+);
 """
 
 
@@ -447,6 +455,83 @@ class Database:
                 (date.fromisoformat(r["puzzle_date"]), int(r["final_score"]), details)
             )
         return out
+
+    def list_chats(self) -> list[tuple[int, str | None]]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT chat_id, title FROM chats ORDER BY chat_id"
+            ).fetchall()
+        return [(int(r["chat_id"]), r["title"]) for r in rows]
+
+    def score_counts_in_range(
+        self, chat_id: int, start: date, end: date
+    ) -> list[tuple[int, int]]:
+        """(user_id, score_count) for scores in [start, end], highest count first."""
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT user_id, COUNT(*) AS n
+                FROM scores
+                WHERE chat_id = ?
+                  AND puzzle_date >= ?
+                  AND puzzle_date <= ?
+                GROUP BY user_id
+                ORDER BY n DESC, user_id ASC
+                """,
+                (chat_id, start.isoformat(), end.isoformat()),
+            ).fetchall()
+        return [(int(r["user_id"]), int(r["n"])) for r in rows]
+
+    def puzzle_dates_by_user_in_range(
+        self, chat_id: int, start: date, end: date
+    ) -> dict[int, list[date]]:
+        """Any-game unique puzzle dates per user within [start, end]."""
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT user_id, puzzle_date
+                FROM scores
+                WHERE chat_id = ?
+                  AND puzzle_date >= ?
+                  AND puzzle_date <= ?
+                ORDER BY user_id, puzzle_date
+                """,
+                (chat_id, start.isoformat(), end.isoformat()),
+            ).fetchall()
+        out: dict[int, list[date]] = {}
+        for row in rows:
+            uid = int(row["user_id"])
+            d = date.fromisoformat(row["puzzle_date"])
+            dates = out.setdefault(uid, [])
+            if not dates or dates[-1] != d:
+                dates.append(d)
+        return out
+
+    def monthly_recap_posted(self, chat_id: int, year_month: str) -> bool:
+        with self.connection() as conn:
+            row = conn.execute(
+                """
+                SELECT 1 FROM monthly_recaps
+                WHERE chat_id = ? AND year_month = ?
+                """,
+                (chat_id, year_month),
+            ).fetchone()
+        return row is not None
+
+    def mark_monthly_recap_posted(self, chat_id: int, year_month: str) -> bool:
+        """Record that the monthly recap was posted. Returns True if newly marked."""
+        try:
+            with self.connection() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO monthly_recaps (chat_id, year_month)
+                    VALUES (?, ?)
+                    """,
+                    (chat_id, year_month),
+                )
+            return True
+        except sqlite3.IntegrityError:
+            return False
 
 
 
