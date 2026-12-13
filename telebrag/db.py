@@ -328,6 +328,127 @@ class Database:
             for r in rows
         ]
 
+    def find_users_by_username(
+        self, username: str
+    ) -> list[tuple[int, str | None, str]]:
+        """Case-insensitive match on stored username (with or without leading @)."""
+        needle = username.strip().lstrip("@")
+        if not needle:
+            return []
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT user_id, username, display_name
+                FROM users
+                WHERE username IS NOT NULL AND lower(username) = lower(?)
+                """,
+                (needle,),
+            ).fetchall()
+        return [
+            (int(r["user_id"]), r["username"], r["display_name"])
+            for r in rows
+        ]
+
+    def user_has_scores(self, chat_id: int, user_id: int) -> bool:
+        with self.connection() as conn:
+            row = conn.execute(
+                """
+                SELECT 1 FROM scores
+                WHERE chat_id = ? AND user_id = ?
+                LIMIT 1
+                """,
+                (chat_id, user_id),
+            ).fetchone()
+        return row is not None
+
+    def find_player_in_chat(
+        self,
+        chat_id: int,
+        *,
+        user_id: int | None = None,
+        username: str | None = None,
+        display_name: str | None = None,
+    ) -> tuple[int, str | None, str] | None:
+        """Resolve a player who has scores in this chat.
+
+        Preference: exact user_id → username → display name.
+        Returns (user_id, username, display_name) or None.
+        """
+        if user_id is not None:
+            if self.user_has_scores(chat_id, user_id):
+                info = self.users_by_id([user_id]).get(user_id)
+                if info:
+                    return (user_id, info[1], info[0])
+            return None
+
+        candidates: list[tuple[int, str | None, str]] = []
+        if username:
+            candidates = self.find_users_by_username(username)
+        if not candidates and display_name:
+            candidates = self.find_users_by_display_name(display_name)
+        if not candidates and username:
+            # Fall back: treat the token as a display name when no username match.
+            candidates = self.find_users_by_display_name(username.lstrip("@"))
+
+        in_chat = [c for c in candidates if self.user_has_scores(chat_id, c[0])]
+        if len(in_chat) == 1:
+            return in_chat[0]
+        if len(in_chat) > 1:
+            # Prefer exact username match if multiple display-name hits.
+            return in_chat[0]
+        return None
+
+    def user_games(self, chat_id: int, user_id: int) -> list[str]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT game FROM scores
+                WHERE chat_id = ? AND user_id = ?
+                ORDER BY game
+                """,
+                (chat_id, user_id),
+            ).fetchall()
+        return [r["game"] for r in rows]
+
+    def user_puzzle_dates_any_game(self, chat_id: int, user_id: int) -> list[date]:
+        """Sorted unique puzzle dates where the user logged any game."""
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT puzzle_date FROM scores
+                WHERE chat_id = ? AND user_id = ?
+                ORDER BY puzzle_date
+                """,
+                (chat_id, user_id),
+            ).fetchall()
+        return [date.fromisoformat(r["puzzle_date"]) for r in rows]
+
+    def user_scores(
+        self,
+        chat_id: int,
+        user_id: int,
+        game: str,
+    ) -> list[tuple[date, int, dict]]:
+        """Scores for one user/game, oldest first. Each item: (puzzle_date, final_score, details)."""
+        with self.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT puzzle_date, final_score, details_json
+                FROM scores
+                WHERE chat_id = ? AND user_id = ? AND game = ?
+                ORDER BY puzzle_date ASC, created_at ASC
+                """,
+                (chat_id, user_id, game),
+            ).fetchall()
+        out: list[tuple[date, int, dict]] = []
+        for r in rows:
+            details = json.loads(r["details_json"]) if r["details_json"] else {}
+            out.append(
+                (date.fromisoformat(r["puzzle_date"]), int(r["final_score"]), details)
+            )
+        return out
+
+
 
 def _daily_order_sql(rules: StandingsRules) -> str:
     parts = [f"s.final_score {rules.daily_direction.value}"]

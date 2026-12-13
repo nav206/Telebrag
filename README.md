@@ -149,9 +149,18 @@ Krillion #148 🦐
 | `/week`            | Mon–Sun week standings (Maptap/Krillion: sum; Wordle: avg guesses)            |
 | `/month`           | Current calendar month (same per-game rules)                                  |
 | `/streaks`         | Current and best daily streaks per user per game                              |
+| `/reportcard`      | Player report card — `/reportcard @user`, reply to someone, or bare for yourself |
 | `/add`             | Reply to a missed score to record it (original poster or chat admin)          |
 | `/scrape`          | **Admins only** — import missed scores from a Telegram Desktop JSON export    |
 | `/help`            | Command list                                                                  |
+
+### `/reportcard`
+
+Shows a compact card for a player in this chat:
+
+- **Who:** `/reportcard @username`, a text-mention, reply to their message with `/reportcard`, or `/reportcard` alone for your own card. Username match is case-insensitive against stored usernames (falls back to display name).
+- **Overall:** current/best streak across *any* game on a calendar day (same alive-through-yesterday rule as `/streaks`), plus days played.
+- **Per game:** games played, recent scores (~8), best/worst with dates (Maptap/Krillion higher-better; Wordle fewer guesses better, `X/6` worst), averages, per-game streaks, Wordle guess distribution / hard-mode / success rate, Krillion rare+ answer counts, and first-place days when computable.
 
 ### Missed & forwarded scores
 
@@ -188,6 +197,7 @@ telebrag/
   standings.py       # date windows + formatting
   streaks.py         # consecutive-day streak math
   scrape.py          # Telegram Desktop JSON export import (/scrape)
+  reportcard.py      # /reportcard formatting
   __main__.py        # entrypoint
   games/
     base.py          # ParsedScore + ScoreParser protocol
@@ -201,6 +211,7 @@ tests/
   test_wordle.py
   test_krillion.py
   test_scrape.py
+  test_reportcard.py
   test_db.py
   fixtures/
     scrape_export.json

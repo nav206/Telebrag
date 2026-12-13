@@ -19,6 +19,7 @@ from telebrag.handlers import (
     on_document_message,
     on_error,
     on_text_message,
+    reportcard_command,
     scrape_callback,
     scrape_command,
     streaks_command,
@@ -54,6 +55,7 @@ def main() -> None:
     app.add_handler(CommandHandler("week", week_command))
     app.add_handler(CommandHandler("month", month_command))
     app.add_handler(CommandHandler("streaks", streaks_command))
+    app.add_handler(CommandHandler("reportcard", reportcard_command))
     app.add_handler(CommandHandler("add", add_command))
     app.add_handler(CommandHandler("scrape", scrape_command))
     app.add_handler(CallbackQueryHandler(scrape_callback, pattern=r"^scrape:"))

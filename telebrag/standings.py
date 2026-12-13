@@ -292,6 +292,7 @@ Commands:
 /week — week standings (Mon–Sun)
 /month — calendar month standings
 /streaks — current and best daily streaks per game
+/reportcard [@user] — player report card (mention, reply, or yourself)
 /add — reply to a missed score to record it (poster or admin)
 /scrape — admin: import scores from a Telegram Desktop JSON export
 /help — this message

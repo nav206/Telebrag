@@ -6,7 +6,7 @@ from functools import wraps
 from typing import Awaitable, Callable
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
-from telegram.constants import ChatMemberStatus, ChatType, ReactionEmoji
+from telegram.constants import ChatMemberStatus, ChatType, MessageEntityType, ReactionEmoji
 from telegram.ext import ContextTypes
 
 from telebrag.attribution import (
@@ -18,6 +18,7 @@ from telebrag.attribution import (
 )
 from telebrag.db import Database
 from telebrag.games import ParsedScore, try_parse
+from telebrag.reportcard import build_report_card, resolve_report_target
 from telebrag.scrape import (
     MAX_EXPORT_BYTES,
     SCRAPE_WINDOWS,
@@ -152,6 +153,91 @@ def _scrape_keyboard() -> InlineKeyboardMarkup:
         for key, (_hours, label) in SCRAPE_WINDOWS.items()
     ]
     return InlineKeyboardMarkup(rows)
+
+
+def _extract_report_target(
+    message: Message, args: list[str]
+) -> tuple[int | None, str | None, str | None]:
+    """Return (user_id, username, display_name) hints from entities / args / reply.
+
+    All three None means "use the command sender".
+    """
+    entities = message.entities or []
+    text = message.text or ""
+    for ent in entities:
+        if ent.type == MessageEntityType.TEXT_MENTION and ent.user is not None:
+            return (
+                ent.user.id,
+                ent.user.username,
+                display_name_from_user(ent.user),
+            )
+        if ent.type == MessageEntityType.MENTION:
+            mention = text[ent.offset : ent.offset + ent.length]
+            return (None, mention.lstrip("@"), None)
+
+    if args:
+        token = args[0].strip()
+        if token.startswith("@"):
+            return (None, token.lstrip("@"), None)
+        return (None, token, token)
+
+    reply = message.reply_to_message
+    if reply is not None and reply.from_user is not None:
+        u = reply.from_user
+        return (u.id, u.username, display_name_from_user(u))
+
+    return (None, None, None)
+
+
+@_with_error_reply
+async def reportcard_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.message
+    if not message or not _require_group(update):
+        if message:
+            await message.reply_text("Use /reportcard in a group chat.")
+        return
+    user = update.effective_user
+    chat = update.effective_chat
+    if user is None or chat is None:
+        return
+
+    db = _db(context)
+    uid, username, display_name = _extract_report_target(message, context.args or [])
+    self_card = uid is None and username is None and display_name is None
+    if self_card:
+        player = resolve_report_target(
+            db,
+            chat.id,
+            user_id=user.id,
+            username=user.username,
+            display_name=display_name_from_user(user),
+        )
+        if player is None:
+            # Upsert sender so we can say "no data" clearly after they're known.
+            db.upsert_user(user.id, user.username, display_name_from_user(user))
+            await message.reply_text(
+                "No scores on file for you in this chat yet. "
+                "Post a result (or /add /scrape) first."
+            )
+            return
+    else:
+        player = resolve_report_target(
+            db,
+            chat.id,
+            user_id=uid,
+            username=username,
+            display_name=display_name,
+        )
+        if player is None:
+            label = f"@{username}" if username else (display_name or "that player")
+            await message.reply_text(
+                f"Couldn't find {label} with scores in this chat. "
+                "They need a recorded result first (username is matched case-insensitively)."
+            )
+            return
+
+    card = build_report_card(db, chat.id, player, _tz_name(context))
+    await message.reply_text(card)
 
 
 @_with_error_reply
