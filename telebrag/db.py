@@ -66,6 +66,7 @@ class StandingRow:
     average: float
     greens: int = 0
     yellows: int = 0
+    reds: int = 0
     rarity_score: int = 0
     hints: int = 0
     hard_mode_count: int = 0
@@ -194,6 +195,7 @@ class Database:
                     CAST(s.final_score AS REAL) AS average,
                     COALESCE(CAST(json_extract(s.details_json, '$.greens') AS INTEGER), 0) AS greens,
                     COALESCE(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER), 0) AS yellows,
+                    COALESCE(CAST(json_extract(s.details_json, '$.reds') AS INTEGER), 0) AS reds,
                     COALESCE(CAST(json_extract(s.details_json, '$.rarity_score') AS INTEGER), 0) AS rarity_score,
                     COALESCE(CAST(json_extract(s.details_json, '$.hints') AS INTEGER), 0) AS hints,
                     s.details_json
@@ -229,6 +231,7 @@ class Database:
                     {average_expr} AS average,
                     COALESCE(SUM(CAST(json_extract(s.details_json, '$.greens') AS INTEGER)), 0) AS greens,
                     COALESCE(SUM(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER)), 0) AS yellows,
+                    COALESCE(SUM(CAST(json_extract(s.details_json, '$.reds') AS INTEGER)), 0) AS reds,
                     COALESCE(SUM(CAST(json_extract(s.details_json, '$.rarity_score') AS INTEGER)), 0) AS rarity_score,
                     COALESCE(SUM(CAST(json_extract(s.details_json, '$.hints') AS INTEGER)), 0) AS hints,
                     COALESCE(SUM(CASE WHEN {_HARD_SOLVE} THEN 1 ELSE 0 END), 0) AS hard_mode_count
@@ -550,6 +553,10 @@ def _daily_order_sql(rules: StandingsRules) -> str:
         parts.append(
             "COALESCE(CAST(json_extract(s.details_json, '$.yellows') AS INTEGER), 0) DESC"
         )
+        # Fewer reds is better (Anthropeum); Wordle leaves reds at 0.
+        parts.append(
+            "COALESCE(CAST(json_extract(s.details_json, '$.reds') AS INTEGER), 0) ASC"
+        )
     if rules.rarity_tiebreakers:
         parts.append(
             "COALESCE(CAST(json_extract(s.details_json, '$.rarity_score') AS INTEGER), 0) DESC"
@@ -581,6 +588,7 @@ def _period_order_sql(rules: StandingsRules) -> str:
     if rules.tile_tiebreakers:
         parts.append("greens DESC")
         parts.append("yellows DESC")
+        parts.append("reds ASC")
     elif rules.rarity_tiebreakers:
         parts.append("rarity_score DESC")
         parts.append("days_played DESC")
@@ -609,6 +617,7 @@ def _row_to_standing(row: sqlite3.Row, include_details: bool = False) -> Standin
         average=float(row["average"]),
         greens=int(row["greens"]) if "greens" in keys and row["greens"] is not None else 0,
         yellows=int(row["yellows"]) if "yellows" in keys and row["yellows"] is not None else 0,
+        reds=int(row["reds"]) if "reds" in keys and row["reds"] is not None else 0,
         rarity_score=(
             int(row["rarity_score"])
             if "rarity_score" in keys and row["rarity_score"] is not None

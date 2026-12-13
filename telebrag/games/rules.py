@@ -65,11 +65,20 @@ FACTMAP_RULES = StandingsRules(
     hint_tiebreakers=True,
 )
 
+# Higher score better; ties → more greens, more yellows, fewer reds.
+ANTHROPEUM_RULES = StandingsRules(
+    daily_direction=SortDirection.DESC,
+    period_metric="sum",
+    period_direction=SortDirection.DESC,
+    tile_tiebreakers=True,
+)
+
 _RULES: dict[str, StandingsRules] = {
     "maptap": MAPTAP_RULES,
     "wordle": WORDLE_RULES,
     "krillion": KRILLION_RULES,
     "factmap": FACTMAP_RULES,
+    "anthropeum": ANTHROPEUM_RULES,
 }
 
 

@@ -123,6 +123,11 @@ def format_daily(
         elif game == "factmap":
             line = f"{prefix} {name} — {row.total_score}"
             line += _factmap_suffix(row)
+        elif game == "anthropeum":
+            line = (
+                f"{prefix} {name} — {row.total_score}"
+                f" · 🟩{row.greens} 🟨{row.yellows} 🟥{row.reds}"
+            )
         else:
             line = f"{prefix} {name} — {row.total_score}"
             if rules.tile_tiebreakers:
@@ -163,6 +168,8 @@ def format_period(
             )
         if rules.tile_tiebreakers:
             line += _tiles_suffix(row)
+            if game == "anthropeum" or row.reds:
+                line += f" 🟥{row.reds}"
         elif rules.rarity_tiebreakers and row.rarity_score:
             line += f" · rarity {row.rarity_score}"
         elif rules.hint_tiebreakers:
@@ -319,16 +326,17 @@ Missed / forwarded scores:
 • Privacy-hidden forwards need a matching known display name; otherwise ask that person to post or /add.
 • Admins: /scrape → pick a time window → upload result.json (Export chat history, JSON, no media).
 
-Games supported: maptap, wordle, krillion, factmap
+Games supported: maptap, wordle, krillion, factmap, anthropeum
 
 Ranking:
 • Maptap — higher final score is better; week/month = sum of dailies
 • Wordle — fewer guesses is better; at equal guesses hard mode (*) ranks above normal, then greens/yellows. X/6 ranks last (counts as 7, no hard bonus). Week/month = avg effective guesses (hard solve = guesses − 0.5), lower better; ties by greens then yellows.
 • Krillion — higher total is better; at equal totals, higher rarity_score wins (sum of icon rarity ranks). Week/month = sum of dailies; ties by rarity then days played.
 • FactMap — higher total is better; at equal totals, fewer 💡 hints wins. Week/month = sum of dailies; ties by fewer hints then days played.
+• Anthropeum — higher score is better; ties → more greens, then more yellows, then fewer reds. Week/month = sum; same tile tie-breaks.
 
 Streaks:
-• Per game (Maptap, Wordle, Krillion, and FactMap counted separately).
+• Per game (Maptap, Wordle, Krillion, FactMap, and Anthropeum counted separately).
 • Consecutive puzzle days in TZ_NAME; still alive if you played today or yesterday.
 • Standings show 🔥N next to a name when current streak is 2+.
 

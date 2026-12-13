@@ -56,6 +56,12 @@ def _format_score(game: str, score: int, details: dict | None = None) -> str:
         if title:
             bit += f" {title}"
         return bit
+    if game == "anthropeum":
+        bit = f"{score:,}" if isinstance(score, int) else str(score)
+        pct = details.get("percentile")
+        if pct is not None:
+            bit += f" top {pct:g}%"
+        return bit
     return str(score)
 
 
@@ -159,6 +165,28 @@ def _factmap_extras(scores: list[tuple[date, int, dict]]) -> list[str]:
     return lines
 
 
+def _anthropeum_extras(scores: list[tuple[date, int, dict]]) -> list[str]:
+    avg = sum(s for _d, s, _det in scores) / len(scores)
+    total = sum(s for _d, s, _det in scores)
+    greens = sum(int(det.get("greens") or 0) for _d, _s, det in scores)
+    yellows = sum(int(det.get("yellows") or 0) for _d, _s, det in scores)
+    reds = sum(int(det.get("reds") or 0) for _d, _s, det in scores)
+    pcts = [
+        float(det["percentile"])
+        for _d, _s, det in scores
+        if det.get("percentile") is not None
+    ]
+    lines = [
+        f"Avg: {avg:.1f} · career total {total}",
+        f"Tiles: 🟩{greens} 🟨{yellows} 🟥{reds}",
+    ]
+    if pcts:
+        best_pct = min(pcts)  # lower % = better ("top 1%")
+        avg_pct = sum(pcts) / len(pcts)
+        lines.append(f"Percentile: best top {best_pct:g}% · avg top {avg_pct:.1f}%")
+    return lines
+
+
 def _game_section(
     db: Database,
     chat_id: int,
@@ -190,6 +218,8 @@ def _game_section(
         lines.extend(_krillion_extras(scores))
     elif game == "factmap":
         lines.extend(_factmap_extras(scores))
+    elif game == "anthropeum":
+        lines.extend(_anthropeum_extras(scores))
     else:
         lines.extend(_maptap_extras(scores))
     return "\n".join(lines)
