@@ -251,7 +251,7 @@ Shows a compact card for a player in this chat:
 
 Telegram bots cannot read older group history, so admins can upload a Desktop export:
 
-1. In the group, run `/scrape` (admins only) and pick a window: Last 24 hours / 3 / 7 / 14 days.
+1. In the group, run `/scrape` (admins only) and pick a window: Last 24 hours / 3 / 7 / 14 / 30 / 60 days.
 2. On **Telegram Desktop**: open the chat → **⋮** → **Export chat history**.
 3. Choose **JSON** (Machine-readable), **uncheck media** (photos/videos/files), export.
 4. Upload `result.json` in the group **or** DM it to the bot within **10 minutes** (only the admin who started `/scrape` can finish it).

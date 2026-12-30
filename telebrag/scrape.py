@@ -27,6 +27,8 @@ SCRAPE_WINDOWS: dict[str, tuple[int, str]] = {
     "3d": (72, "Last 3 days"),
     "7d": (168, "Last 7 days"),
     "14d": (336, "Last 14 days"),
+    "30d": (720, "Last 30 days"),
+    "60d": (1440, "Last 60 days"),
 }
 
 _USER_ID = re.compile(r"^user(\d+)$", re.IGNORECASE)
