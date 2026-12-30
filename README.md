@@ -66,17 +66,45 @@ Telebrag is here to make the fun competitive and the competitive more fun! The i
 
 ## Running on this PC
 
-The bot only works while **this computer is on** and the **Telebrag process is running**. It is not a hosted cloud service.
+The bot only works while **this computer is on** and the **Telebrag process is running**. It is not a hosted cloud service. Sleep, hibernate, shutdown, or a long network drop stops it.
 
 | Action | Command |
 |--------|---------|
 | Start (background) | `.\run.ps1` |
-| Stop | `.\stop.ps1` |
+| Stop (until the next auto-start) | `.\stop.ps1` |
 | Restart | `.\stop.ps1; .\run.ps1` |
-| Check running | `Get-Content telebrag.pid` then `Get-Process -Id <pid>` — or read `logs\telebrag.out.log` / `logs\telebrag.err.log` |
-| Tail log | `Get-Content logs\telebrag.out.log -Wait -Tail 40` |
+| Check running | `Get-CimInstance Win32_Process \| Where-Object { $_.CommandLine -match '-m telebrag' }` — or read `logs\telebrag.err.log` for `Application started` |
+| Tail log | `Get-Content logs\telebrag.err.log -Wait -Tail 40` |
+
+`run.ps1` treats the bot as running only when a process command line is `python -m telebrag`. A leftover `telebrag.pid` whose PID Windows reused for another program is ignored, and a second copy is not started.
 
 Foreground alternative: activate `.venv` and run `python -m telebrag` (stops when you close that terminal).
+
+### Auto-start at logon
+
+A current-user Task Scheduler job named **Telebrag** starts `run.ps1` when you sign in, and again every 5 minutes if the process is not running (crash, wake from sleep). It does not need admin and does not change Windows sleep settings. After sleep or reboot, the bot comes back once you are logged in and the PC is awake.
+
+Install or refresh the job from the repo folder:
+
+```powershell
+.\install-task.ps1
+Start-ScheduledTask -TaskName Telebrag
+```
+
+To keep the bot stopped, disable the job, then stop the process. `.\stop.ps1` alone is undone by the next 5-minute retry:
+
+```powershell
+Disable-ScheduledTask -TaskName Telebrag
+.\stop.ps1
+```
+
+Turn auto-start back on with `Enable-ScheduledTask -TaskName Telebrag`.
+
+Remove the job entirely:
+
+```powershell
+Unregister-ScheduledTask -TaskName Telebrag -Confirm:$false
+```
 
 ## How it works
 

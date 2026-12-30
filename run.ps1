@@ -3,6 +3,14 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 
+function Get-TelebragProcesses {
+    @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.CommandLine -and
+            $_.CommandLine -match '(?i)python(?:\.exe)?["'']?\s+-m\s+telebrag(?:\s|$)'
+        })
+}
+
 $Python = Join-Path $Root ".venv\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $Python)) {
     Write-Error "Missing .venv. Create it with: python -m venv .venv && .\.venv\Scripts\pip install -r requirements.txt"
@@ -18,12 +26,37 @@ $OutLog = Join-Path $Logs "telebrag.out.log"
 $ErrLog = Join-Path $Logs "telebrag.err.log"
 $PidFile = Join-Path $Root "telebrag.pid"
 
+$running = Get-TelebragProcesses
 if (Test-Path -LiteralPath $PidFile) {
-    $existing = Get-Content -LiteralPath $PidFile -ErrorAction SilentlyContinue
-    if ($existing -and (Get-Process -Id ([int]$existing) -ErrorAction SilentlyContinue)) {
-        Write-Host "Telebrag already running (PID $existing). Stop it first with .\stop.ps1"
-        exit 1
+    $existingText = (Get-Content -LiteralPath $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    $existingPid = 0
+    if (-not [int]::TryParse("$existingText", [ref]$existingPid)) {
+        $existingPid = 0
     }
+    $pidIsBot = $false
+    if ($existingPid -gt 0) {
+        foreach ($p in $running) {
+            if ($p.ProcessId -eq $existingPid) { $pidIsBot = $true; break }
+        }
+    }
+    if (-not $pidIsBot) {
+        Remove-Item -LiteralPath $PidFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if ($running.Count -gt 0) {
+    $keepPid = [int]$running[0].ProcessId
+    foreach ($p in $running) {
+        if ((Test-Path -LiteralPath $PidFile) -and ([int](Get-Content -LiteralPath $PidFile | Select-Object -First 1) -eq $p.ProcessId)) {
+            $keepPid = [int]$p.ProcessId
+            break
+        }
+    }
+    if (-not (Test-Path -LiteralPath $PidFile)) {
+        $keepPid | Set-Content -LiteralPath $PidFile
+    }
+    Write-Host "Telebrag already running (PID $keepPid)."
+    exit 0
 }
 
 # Fresh log section marker (do not print secrets)
