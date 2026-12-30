@@ -82,7 +82,7 @@ Foreground alternative: activate `.venv` and run `python -m telebrag` (stops whe
 
 ### Auto-start at logon
 
-A current-user Task Scheduler job named **Telebrag** starts `run.ps1` when you sign in, and again every 5 minutes if the process is not running (crash, wake from sleep). It does not need admin and does not change Windows sleep settings. After sleep or reboot, the bot comes back once you are logged in and the PC is awake.
+A current-user Task Scheduler job named **Telebrag** starts `run.ps1` when you sign in, and again every hour if the process is not running (crash, wake from sleep). It does not need admin and does not change Windows sleep settings. After sleep or reboot, the bot comes back once you are logged in and the PC is awake.
 
 Install or refresh the job from the repo folder:
 
@@ -91,7 +91,7 @@ Install or refresh the job from the repo folder:
 Start-ScheduledTask -TaskName Telebrag
 ```
 
-To keep the bot stopped, disable the job, then stop the process. `.\stop.ps1` alone is undone by the next 5-minute retry:
+To keep the bot stopped, disable the job, then stop the process. `.\stop.ps1` alone is undone by the next hourly retry:
 
 ```powershell
 Disable-ScheduledTask -TaskName Telebrag
